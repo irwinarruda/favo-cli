@@ -25,11 +25,11 @@
     "screenshots": "bun scripts/screenshots.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.8",
+    "@biomejs/biome": "^2.6.9",
     "@favo/client": "workspace:*",
     "@favo/contracts": "workspace:*",
     "@types/bun": "latest",
-    "@types/react": "^19.0.0",
+    "@types/react": "^19.3.3",
     "typescript": "^7.0.2"
   }
 }
