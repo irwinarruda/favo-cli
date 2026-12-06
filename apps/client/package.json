@@ -12,8 +12,8 @@
   "dependencies": {
     "@favo/contracts": "workspace:*",
     "@favo/domain": "workspace:*",
-    "@opentui/core": "0.9.7",
-    "@opentui/react": "0.9.7",
+    "@opentui/core": "0.9.9",
+    "@opentui/react": "0.9.9",
     "react": "^19.0.0",
     "zustand": "^5.1.0"
   }
