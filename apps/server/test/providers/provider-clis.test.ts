@@ -619,6 +619,32 @@ describe('Antigravity shim', () => {
       { id: 'limit-other', kind: 'other', label: 'Limit' },
     ]);
   });
+  it('leaves the reset time out for an untouched Antigravity bucket that reports the Unix epoch', async () => {
+    const processes = new ScriptedProcessRunner();
+    const payload = {
+      status: 'SUCCESS',
+      command: {
+        name: 'usage',
+        data: {
+          groups: [
+            {
+              name: 'Gemini Models',
+              buckets: [
+                { id: 'gemini-5h', window: '5h', remaining_fraction: 1, reset_time: '1970-01-01T00:00:00Z' },
+                { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.9, reset_time: '2026-11-28T22:40:55Z' },
+              ],
+            },
+          ],
+        },
+      },
+    };
+    processes.reply(UsageCommand, { stdout: JSON.stringify(payload) });
+    const usage = await createCli(processes).limits(sessionOf('agy'), CheckedAt);
+    expect(usage.windows.map(({ id, resetsAt }) => ({ id, resetsAt }))).toEqual([
+      { id: 'gemini-5h', resetsAt: undefined },
+      { id: 'gemini-weekly', resetsAt: '2026-11-28T22:40:55.000Z' },
+    ]);
+  });
   it('marks empty Antigravity quota groups as unsupported and failures as probeFailed', async () => {
     const processes = new ScriptedProcessRunner();
     const cli = createCli(processes);

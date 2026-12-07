@@ -111,5 +111,5 @@ function shortGroupNameOf(name: string) {
 function isoOf(value: unknown) {
   if (typeof value !== 'string') return undefined;
   const at = Date.parse(value);
-  return Number.isFinite(at) ? new Date(at).toISOString() : undefined;
+  return at > 0 ? new Date(at).toISOString() : undefined;
 }

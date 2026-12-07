@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- An Antigravity quota window you have not used yet no longer says it resets now or looks out of date. favo now shows no reset time until the window starts.
+
 ## [0.18.0] - 2026-11-22
 
 ### Fixed
