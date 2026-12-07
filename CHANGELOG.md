@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- An Antigravity quota window you have not used yet no longer shows a reset time of 1970. Antigravity reports the Unix epoch for a window that has not started, and favo now shows no reset time for it.
+
 ## [0.18.0] - 2026-11-22
 
 ### Fixed
