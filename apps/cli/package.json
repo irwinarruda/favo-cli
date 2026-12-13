@@ -10,8 +10,8 @@
     "@favo/server": "workspace:*"
   },
   "devDependencies": {
-    "@opentui/core": "0.9.9",
-    "@opentui/react": "0.9.9",
+    "@opentui/core": "0.9.13",
+    "@opentui/react": "0.9.13",
     "react": "^19.0.0"
   }
 }
