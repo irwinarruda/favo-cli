@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-17
+
 ### Changed
 
 - Updated the embedded OpenTUI runtime from 0.9.9 to 0.9.13, bringing its bundled `zlib` up to 1.4 for security fixes, cutting per-thread memory use on Linux, and improving keyboard input over slow links and clipboard writes on Wayland.
@@ -233,7 +235,8 @@
 - A TUI that shows every machine, account and login, plus a command for everything it does.
 - Native on macOS, Linux and Windows, installed with `npm install --global favo-cli`.
 
-[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.19.1...HEAD
+[0.19.1]: https://github.com/irwinarruda/favo-cli/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/irwinarruda/favo-cli/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/irwinarruda/favo-cli/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/irwinarruda/favo-cli/compare/v0.16.0...v0.17.0
