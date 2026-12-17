@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Updated the embedded OpenTUI runtime from 0.9.9 to 0.9.13, bringing its bundled `zlib` up to 1.4 for security fixes, cutting per-thread memory use on Linux, and improving keyboard input over slow links and clipboard writes on Wayland.
+
 ## [0.19.0] - 2026-12-06
 
 ### Fixed
