@@ -28,6 +28,8 @@ export function useCombKeys(props: CombKeys) {
   const updateAllMachines = useApp((state) => state.updateAllMachines);
   const openAddAccount = useApp((state) => state.openAddAccount);
   const openRenameAccount = useApp((state) => state.openRenameAccount);
+  const openHiddenProviders = useApp((state) => state.openHiddenProviders);
+  const hideSelectedSeat = useApp((state) => state.hideSelectedSeat);
   const openAddMachine = useApp((state) => state.openAddMachine);
   const refreshMachine = useApp((state) => state.refreshMachine);
   const openThemePicker = useApp((state) => state.openThemePicker);
@@ -35,10 +37,18 @@ export function useCombKeys(props: CombKeys) {
   const openUsage = useApp((state) => state.openUsage);
   const openProviderClis = useApp((state) => state.openProviderClis);
   const selectedMachine = useApp((state) => state.selectedMachine);
+  const selectedSeat = useApp((state) => state.selectedSeat);
+  const selectedAccount = useApp((state) => state.selectedAccount);
+  const canHideProviders = useApp((state) => state.canHideProviders);
   const error = useError();
 
   async function onRefresh() {
     if (selectedMachine) await refreshMachine(selectedMachine.id);
+  }
+
+  async function onOpenSelected() {
+    if (selectedSeat) await openSelectedSeat();
+    else if (selectedAccount && canHideProviders) openHiddenProviders(selectedAccount);
   }
 
   useKeyboard((key) => {
@@ -49,6 +59,7 @@ export function useCombKeys(props: CombKeys) {
     else if (key.shift && key.name === 'r') void error.handle(repairSelectedMachine)();
     else if (key.shift && key.name === 'u') void error.handle(updateAllMachines)();
     else if (key.shift && key.name === 'p') onUpdateProviderClis();
+    else if (key.shift && key.name === 'h') void error.handle(hideSelectedSeat)();
     else if (key.shift && key.name === 'tab') moveMachine(-1);
     else if (key.name === 'q') onQuit();
     else if (key.name === 'down' || key.name === 'j') moveRow(1);
@@ -56,7 +67,7 @@ export function useCombKeys(props: CombKeys) {
     else if (key.name === 'right' || key.name === 'l') moveAccount(1);
     else if (key.name === 'left' || key.name === 'h') moveAccount(-1);
     else if (key.name === 'tab') moveMachine(1);
-    else if (key.name === 'return') void error.handle(openSelectedSeat)();
+    else if (key.name === 'return') void error.handle(onOpenSelected)();
     else if (key.name === 'b') void error.handle(onGoBackToThread)();
     else if (key.name === 's') void error.handle(signInSelectedSeat)();
     else if (key.name === 'o') void error.handle(signOutSelectedSeat)();
@@ -65,6 +76,7 @@ export function useCombKeys(props: CombKeys) {
     else if (key.name === 'i') void error.handle(installSelectedMachine)();
     else if (key.name === 'a') openAddAccount();
     else if (key.name === 'n') openRenameAccount();
+    else if (key.name === 'f') openHiddenProviders();
     else if (key.name === 'm') void error.handle(openAddMachine)();
     else if (key.name === 'r') void error.handle(onRefresh)();
     else if (key.name === 't') void error.handle(openThemePicker)();

@@ -365,6 +365,9 @@ export const mockDb = {
   machines: seedMachines(),
   machineStatuses: seedMachineStatuses(),
   accounts: seedAccounts(),
+  hiddenProviders: {} as Record<string, Record<string, ProviderId[]>>,
+  hiddenProviderFailures: {} as Record<string, Error>,
+  hiddenProviderSaveHold: undefined as Promise<void> | undefined,
   seatStatuses: seedSeatStatuses(),
   seatLimits: seedSeatLimits(),
   limitFailures: {} as Record<string, Error>,
@@ -414,6 +417,9 @@ export const mockDb = {
     this.machines = seedMachines();
     this.machineStatuses = seedMachineStatuses();
     this.accounts = seedAccounts();
+    this.hiddenProviders = {};
+    this.hiddenProviderFailures = {};
+    this.hiddenProviderSaveHold = undefined;
     this.seatStatuses = seedSeatStatuses();
     this.seatLimits = seedSeatLimits();
     this.limitFailures = {};

@@ -3,6 +3,7 @@ import type { ScrollBoxRenderable } from '@opentui/core';
 import { useTerminalDimensions } from '@opentui/react';
 import { useEffect, useRef, useState } from 'react';
 import { AddAccount } from '@/modules/accounts/screens/AddAccount';
+import { ProviderVisibility } from '@/modules/accounts/screens/ProviderVisibility';
 import { RenameAccount } from '@/modules/accounts/screens/RenameAccount';
 import { Header } from '@/modules/comb/screens/Comb/Header';
 import { HelpDialog } from '@/modules/comb/screens/Comb/HelpDialog';
@@ -48,6 +49,7 @@ export function Comb({ onQuit }: { onQuit(): void }) {
   const openDesktopApp = useApp((state) => state.openDesktopApp);
   const isAddAccountOpen = useApp((state) => state.isAddAccountOpen);
   const isRenameAccountOpen = useApp((state) => state.isRenameAccountOpen);
+  const isHiddenProvidersOpen = useApp((state) => state.isHiddenProvidersOpen);
   const isAddMachineOpen = useApp((state) => state.isAddMachineOpen);
   const isThemePickerOpen = useApp((state) => state.isThemePickerOpen);
   const isDirectoryPickerOpen = useApp((state) => state.isDirectoryPickerOpen);
@@ -69,6 +71,7 @@ export function Comb({ onQuit }: { onQuit(): void }) {
     isHelpOpen ||
     isAddAccountOpen ||
     isRenameAccountOpen ||
+    isHiddenProvidersOpen ||
     isAddMachineOpen ||
     isThemePickerOpen ||
     isDirectoryPickerOpen ||
@@ -228,6 +231,7 @@ export function Comb({ onQuit }: { onQuit(): void }) {
       {isHelpOpen && <HelpDialog keys={isUsageOpen ? UsageHelpKeys : undefined} onClose={() => setIsHelpOpen(false)} />}
       {isAddAccountOpen && <AddAccount />}
       {isRenameAccountOpen && <RenameAccount />}
+      {isHiddenProvidersOpen && <ProviderVisibility />}
       {isAddMachineOpen && <AddMachine />}
       {isThemePickerOpen && <ThemePicker />}
       {isDirectoryPickerOpen && <DirectoryPicker />}

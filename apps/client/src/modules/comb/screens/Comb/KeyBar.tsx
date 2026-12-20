@@ -12,6 +12,9 @@ type KeyBarProps = {
 
 export function KeyBar(props: KeyBarProps) {
   const selectedSeat = useApp((state) => state.selectedSeat);
+  const selectedAccount = useApp((state) => state.selectedAccount);
+  const canHideProviders = useApp((state) => state.canHideProviders);
+  const openHiddenProviders = useApp((state) => state.openHiddenProviders);
   const selectedDesktopApp = useApp((state) => state.selectedDesktopApp);
   const canOpenDesktopApp = useApp((state) => state.canOpenDesktopApp);
   const selectedMachine = useApp((state) => state.selectedMachine);
@@ -36,6 +39,10 @@ export function KeyBar(props: KeyBarProps) {
     if (selectedMachine) await refreshMachine(selectedMachine.id);
   }
 
+  function onProvidersPress() {
+    if (selectedAccount) openHiddenProviders(selectedAccount);
+  }
+
   return (
     <box flexDirection="row" paddingX={2} flexShrink={0} height={1} overflow="hidden">
       {!!selectedSeat && (
@@ -44,6 +51,9 @@ export function KeyBar(props: KeyBarProps) {
           label={selectedSeat.isSignedIn ? 'launch' : 'sign in'}
           onPress={error.handle(openSelectedSeat)}
         />
+      )}
+      {!selectedSeat && !!selectedAccount && canHideProviders && (
+        <KeyHint keys="enter" label="providers" onPress={onProvidersPress} />
       )}
       {canKeepThreads && <KeyHint keys="b" label="go back" onPress={error.handle(props.onGoBackToThread)} />}
       {!!selectedSeat && <KeyHint keys="c" label="copy path" onPress={error.handle(copySelectedPath)} />}

@@ -14,6 +14,7 @@ export const CombHelpKeys = [
   ['u', 'limits, tokens and cost'],
   ['v', 'every provider CLI version'],
   ['a / n / x', 'add / rename / delete a cell'],
+  ['H / f', 'hide / show providers'],
   ['m / X', 'add / forget a machine'],
   ['i', 'install or update favo there'],
   ['U', 'update favo everywhere'],

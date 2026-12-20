@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import { BuiltInThemes } from '@favo/domain/themes/built-in-themes';
 import { createAccount } from '#contracts/rpc/accounts/create-account';
 import { listAccounts } from '#contracts/rpc/accounts/list-accounts';
+import { listHiddenProviders } from '#contracts/rpc/accounts/list-hidden-providers';
+import { setHiddenProviders } from '#contracts/rpc/accounts/set-hidden-providers';
 import { createRpcClient } from '#contracts/rpc/client';
 import { getAppLogin } from '#contracts/rpc/desktop/get-app-login';
 import { listDesktopApps } from '#contracts/rpc/desktop/list-desktop-apps';
@@ -130,6 +132,26 @@ describe('method descriptors', () => {
     const params = { machineId: 'devbox', action: 'login', account: 'work', provider: 'codex', args: [] };
     expect(planTerminal.params.safeParse(params).success).toBe(true);
     expect(planTerminal.params.safeParse({ ...params, action: 'delete' }).success).toBe(false);
+  });
+});
+
+describe('hidden providers', () => {
+  it('live on the machine whose accounts they hide', () => {
+    expect(listHiddenProviders.routing).toBe('machine');
+    expect(setHiddenProviders.routing).toBe('machine');
+  });
+  it('parses hidden providers per account and refuses unknown providers or stray keys', () => {
+    expect(listHiddenProviders.params.safeParse({}).success).toBe(true);
+    expect(listHiddenProviders.params.safeParse({ account: 'work' }).success).toBe(false);
+    expect(listHiddenProviders.result.safeParse([{ account: 'work', providers: ['codex', 'opencode'] }]).success).toBe(
+      true
+    );
+    expect(listHiddenProviders.result.safeParse([{ account: 'work', providers: ['gemini'] }]).success).toBe(false);
+    expect(setHiddenProviders.params.safeParse({ account: 'work', providers: ['codex'] }).success).toBe(true);
+    expect(setHiddenProviders.params.safeParse({ account: 'work', providers: ['gemini'] }).success).toBe(false);
+    expect(setHiddenProviders.params.safeParse({ account: 'work', providers: [], extra: true }).success).toBe(false);
+    expect(setHiddenProviders.result.safeParse(['codex']).success).toBe(true);
+    expect(setHiddenProviders.result.safeParse(['gemini']).success).toBe(false);
   });
 });
 

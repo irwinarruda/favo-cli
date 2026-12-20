@@ -293,6 +293,7 @@ Providers are `claude`, `codex`, `agy` and `opencode`. Most commands take `--mac
 | `a`                 | add an account                      |
 | `n`                 | rename the selected cell            |
 | `x`                 | delete the selected cell            |
+| `H` / `f`           | hide / show providers               |
 | `m`                 | add a machine                       |
 | `i`                 | install or update favo on a machine |
 | `U`                 | update favo on every machine        |

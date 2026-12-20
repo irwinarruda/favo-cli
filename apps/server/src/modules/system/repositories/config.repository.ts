@@ -8,11 +8,12 @@ const ProviderConfig = z.object({ launchArgs: z.array(z.string()).optional() });
 const FavoConfig = z.object({
   theme: z.string().optional(),
   accountNames: z.record(z.string(), z.string()).optional(),
+  hiddenProviders: z.record(z.string(), z.array(z.string())).optional(),
   providers: z.partialRecord(z.enum(ProviderId), ProviderConfig).optional(),
   usageView: z.unknown().optional(),
 });
 
-type Changes = (stored: Record<string, unknown>) => Record<string, unknown>;
+type Changes = (stored: Record<string, unknown>) => Record<string, unknown> | undefined;
 
 export class ConfigRepository {
   private saving: Promise<void> = Promise.resolve();
@@ -44,6 +45,21 @@ export class ConfigRepository {
     }));
   }
 
+  async hiddenProviders() {
+    return (await this.read()).hiddenProviders ?? {};
+  }
+
+  async saveHiddenProviders(account: string, providers: ProviderId[] | undefined) {
+    await this.save((stored) => {
+      const current = this.parse(stored).hiddenProviders ?? {};
+      const nextProviders = providers && providers.length > 0 ? providers : undefined;
+      if (!nextProviders && !Object.hasOwn(current, account)) return undefined;
+      const entries = Object.entries(current).filter(([name]) => name !== account);
+      if (nextProviders) entries.push([account, nextProviders]);
+      return { hiddenProviders: entries.length > 0 ? Object.fromEntries(entries) : undefined };
+    });
+  }
+
   async usageView() {
     return (await this.read()).usageView;
   }
@@ -55,7 +71,9 @@ export class ConfigRepository {
   private save(changesOf: Changes) {
     const saved = this.saving.then(async () => {
       const stored = await this.readObject();
-      const text = `${JSON.stringify({ ...stored, ...changesOf(stored) }, undefined, 2)}\n`;
+      const changes = changesOf(stored);
+      if (!changes) return;
+      const text = `${JSON.stringify({ ...stored, ...changes }, undefined, 2)}\n`;
       await this.fileSystem.replaceText(this.paths.configFile, text);
     });
     this.saving = saved.catch(() => undefined);

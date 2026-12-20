@@ -1,5 +1,10 @@
 import type { AccountView } from '@favo/contracts/rpc/views';
-import { assertAccountName, isPersonalAccount, PersonalAccount } from '@favo/domain/accounts/account';
+import {
+  assertAccountName,
+  isPersonalAccount,
+  normalizeHiddenProviders,
+  PersonalAccount,
+} from '@favo/domain/accounts/account';
 import { nativePath, pathsOverlap } from '@favo/domain/directories/directory-input';
 import { type ProviderId, ProviderOrder, Providers } from '@favo/domain/providers/provider';
 import { assertDomain, DomainErrorCode } from '@favo/domain/shared/domain-error';
@@ -35,6 +40,7 @@ export class AccountsService {
     assertAccountName(name);
     assertDomain(!(await this.isNameTaken(name)), DomainErrorCode.accountExists, `"${name}" already exists.`);
     await this.accounts.create(name);
+    await this.config.saveHiddenProviders(name, undefined);
     return this.viewOf(name);
   }
 
@@ -63,7 +69,24 @@ export class AccountsService {
     const trashedTo = await this.accounts.trash(name, stamp);
     await this.threads.trash(name, trashedTo);
     await this.config.saveAccountName(name, undefined);
+    await this.config.saveHiddenProviders(name, undefined);
     return { trashedTo: nativePath(trashedTo, this.paths.isWindows) };
+  }
+
+  async hiddenProviders() {
+    const names = [PersonalAccount, ...(await this.accounts.names())];
+    const stored = await this.config.hiddenProviders();
+    return names.flatMap((account) => {
+      const providers = normalizeHiddenProviders(ownValue(stored, account) ?? []);
+      return providers.length > 0 ? [{ account, providers }] : [];
+    });
+  }
+
+  async setHiddenProviders(account: string, providers: ProviderId[]) {
+    await this.assertExists(account);
+    const normalized = normalizeHiddenProviders(providers);
+    await this.config.saveHiddenProviders(account, normalized.length > 0 ? normalized : undefined);
+    return normalized;
   }
 
   async adopt(name: string, provider: ProviderId, from: string) {

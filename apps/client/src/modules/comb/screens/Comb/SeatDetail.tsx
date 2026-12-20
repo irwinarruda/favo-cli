@@ -3,6 +3,7 @@ import { SharedItemState } from '@favo/domain/sharing/shared-item';
 import type { ThemeColors } from '@favo/domain/themes/theme';
 import { shortThreadId, threadAgeOf } from '@favo/domain/threads/thread';
 import { useEffect } from 'react';
+import type { Account } from '@/modules/comb/app/entities/Account';
 import type { Machine } from '@/modules/comb/app/entities/Machine';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
 import { shortPath } from '@/modules/comb/parsers/shortPath';
@@ -113,12 +114,19 @@ function AppLogin({ seat }: { seat: Seat }) {
 
 function CellActions({ isCompact, onRemoveAccount }: Omit<CellProps, 'onGoBackToThread'>) {
   const selectedAccount = useApp((state) => state.selectedAccount);
+  const canHideProviders = useApp((state) => state.canHideProviders);
   const openRenameAccount = useApp((state) => state.openRenameAccount);
+  const openHiddenProviders = useApp((state) => state.openHiddenProviders);
+
+  function onProvidersPress() {
+    openHiddenProviders();
+  }
 
   return (
     <box flexDirection="row" marginTop={isCompact ? 0 : 1}>
       <KeyHint keys="n" label="rename" onPress={openRenameAccount} />
       {!selectedAccount?.isPersonal && <KeyHint keys="x" label="delete" onPress={onRemoveAccount} />}
+      {canHideProviders && <KeyHint keys="f" label="providers" onPress={onProvidersPress} />}
     </box>
   );
 }
@@ -189,6 +197,27 @@ function SeatPanel({ seat, isCompact, onRemoveAccount, onGoBackToThread }: SeatP
   );
 }
 
+type AccountPanelProps = Omit<CellProps, 'onGoBackToThread'> & { account: Account };
+
+function AccountPanel({ account, isCompact, onRemoveAccount }: AccountPanelProps) {
+  const colors = useApp((state) => state.colors);
+  const hiddenCount = account.hiddenSeats.length;
+
+  return (
+    <box flexDirection="column" flexShrink={0}>
+      <text>
+        <b fg={account.isPersonal ? colors.text : colors.accent}>{account.displayName}</b>
+        {account.isPersonal && <span fg={colors.faint}> base</span>}
+      </text>
+      <text fg={colors.muted}>{hiddenCount === 1 ? '1 provider hidden' : `${hiddenCount} providers hidden`}</text>
+      <CellActions isCompact={isCompact} onRemoveAccount={onRemoveAccount} />
+      <text fg={colors.faint} marginTop={1}>
+        Press f to bring providers back to this cell.
+      </text>
+    </box>
+  );
+}
+
 function MachinePanel({ machine }: { machine: Machine }) {
   const colors = useApp((state) => state.colors);
   return (
@@ -211,12 +240,31 @@ function MachinePanel({ machine }: { machine: Machine }) {
   );
 }
 
+function DetailBody({ isCompact, onRemoveAccount, onGoBackToThread }: CellProps) {
+  const selectedSeat = useApp((state) => state.selectedSeat);
+  const selectedAccount = useApp((state) => state.selectedAccount);
+  const selectedMachine = useApp((state) => state.selectedMachine);
+  if (selectedSeat) {
+    return (
+      <SeatPanel
+        seat={selectedSeat}
+        isCompact={isCompact}
+        onRemoveAccount={onRemoveAccount}
+        onGoBackToThread={onGoBackToThread}
+      />
+    );
+  }
+  if (selectedAccount) {
+    return <AccountPanel account={selectedAccount} isCompact={isCompact} onRemoveAccount={onRemoveAccount} />;
+  }
+  if (selectedMachine) return <MachinePanel machine={selectedMachine} />;
+  return undefined;
+}
+
 type SeatDetailProps = CellProps & { width?: number };
 
 export function SeatDetail({ width, isCompact, onRemoveAccount, onGoBackToThread }: SeatDetailProps) {
   const colors = useApp((state) => state.colors);
-  const selectedSeat = useApp((state) => state.selectedSeat);
-  const selectedMachine = useApp((state) => state.selectedMachine);
 
   return (
     <box
@@ -232,16 +280,7 @@ export function SeatDetail({ width, isCompact, onRemoveAccount, onGoBackToThread
       title=" cell "
       overflow="hidden"
     >
-      {selectedSeat ? (
-        <SeatPanel
-          seat={selectedSeat}
-          isCompact={isCompact}
-          onRemoveAccount={onRemoveAccount}
-          onGoBackToThread={onGoBackToThread}
-        />
-      ) : (
-        !!selectedMachine && <MachinePanel machine={selectedMachine} />
-      )}
+      <DetailBody isCompact={isCompact} onRemoveAccount={onRemoveAccount} onGoBackToThread={onGoBackToThread} />
     </box>
   );
 }

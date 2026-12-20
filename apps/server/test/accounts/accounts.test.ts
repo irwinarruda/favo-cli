@@ -2,8 +2,11 @@ import { describe, expect, it } from 'bun:test';
 import { adoptAccount } from '@favo/contracts/rpc/accounts/adopt-account';
 import { createAccount } from '@favo/contracts/rpc/accounts/create-account';
 import { listAccounts } from '@favo/contracts/rpc/accounts/list-accounts';
+import { listHiddenProviders } from '@favo/contracts/rpc/accounts/list-hidden-providers';
 import { removeAccount } from '@favo/contracts/rpc/accounts/remove-account';
 import { renameAccount } from '@favo/contracts/rpc/accounts/rename-account';
+import { setHiddenProviders } from '@favo/contracts/rpc/accounts/set-hidden-providers';
+import { addMachine } from '@favo/contracts/rpc/machines/add-machine';
 import { selectTheme } from '@favo/contracts/rpc/themes/select-theme';
 import { DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { EntryKind } from '@favo/domain/sharing/shared-item';
@@ -237,5 +240,98 @@ describe('accounts', () => {
     await expect(client.call(adoptAccount, { name: 'work', provider: 'claude', from: '/old' })).rejects.toMatchObject({
       code: 'adoptTargetExists',
     });
+  });
+});
+
+describe('hidden providers', () => {
+  it('stores hidden providers per account in config.json, unique and in provider order', async () => {
+    const { client, fileSystem, paths } = createTestServer();
+    await client.call(createAccount, { name: 'work' });
+    await client.call(selectTheme, { id: 'honey' });
+    const saved = await client.call(setHiddenProviders, {
+      account: 'work',
+      providers: ['opencode', 'codex', 'opencode'],
+    });
+    expect(saved).toEqual(['codex', 'opencode']);
+    await client.call(setHiddenProviders, { account: 'personal', providers: ['antigravity'] });
+    expect(await client.call(listHiddenProviders, {})).toEqual([
+      { account: 'personal', providers: ['antigravity'] },
+      { account: 'work', providers: ['codex', 'opencode'] },
+    ]);
+    expect(JSON.parse((await fileSystem.readText(paths.configFile))!)).toEqual({
+      theme: 'honey',
+      hiddenProviders: { work: ['codex', 'opencode'], personal: ['antigravity'] },
+    });
+  });
+  it('cleans up config.json when all providers are shown again', async () => {
+    const { client, fileSystem, paths } = createTestServer();
+    await client.call(selectTheme, { id: 'honey' });
+    await client.call(setHiddenProviders, { account: 'personal', providers: ['codex'] });
+    expect(await client.call(setHiddenProviders, { account: 'personal', providers: [] })).toEqual([]);
+    expect(await client.call(listHiddenProviders, {})).toEqual([]);
+    expect(JSON.parse((await fileSystem.readText(paths.configFile))!)).toEqual({ theme: 'honey' });
+  });
+  it('keeps hidden providers across a rename, and forgets them when a cell is removed', async () => {
+    const { client } = createTestServer();
+    await client.call(createAccount, { name: 'work' });
+    await client.call(setHiddenProviders, { account: 'work', providers: ['codex'] });
+    await client.call(renameAccount, { name: 'work', newName: 'side' });
+    expect(await client.call(listHiddenProviders, {})).toEqual([{ account: 'work', providers: ['codex'] }]);
+    await client.call(removeAccount, { name: 'work' });
+    expect(await client.call(listHiddenProviders, {})).toEqual([]);
+    await client.call(createAccount, { name: 'work' });
+    expect(await client.call(listHiddenProviders, {})).toEqual([]);
+  });
+  it('refuses an invalid or missing account name', async () => {
+    const { client } = createTestServer();
+    await expect(client.call(setHiddenProviders, { account: '../evil', providers: ['codex'] })).rejects.toMatchObject({
+      code: 'invalidAccountName',
+    });
+    await expect(client.call(setHiddenProviders, { account: 'gone', providers: ['codex'] })).rejects.toMatchObject({
+      code: 'accountNotFound',
+    });
+  });
+  it('handles accounts named like inherited object properties safely', async () => {
+    const { client, fileSystem, paths } = createTestServer();
+    await fileSystem.writePrivateText(
+      paths.configFile,
+      '{"hiddenProviders":{"__proto__":["claude"],"constructor":["codex"],"toString":["opencode"]}}'
+    );
+    await fileSystem.ensureDirectory(`${paths.accounts}/constructor`);
+    expect(await client.call(listHiddenProviders, {})).toEqual([{ account: 'constructor', providers: ['codex'] }]);
+  });
+  it('ignores unknown provider names in config.json without breaking the machine', async () => {
+    const { client, fileSystem, paths } = createTestServer();
+    await fileSystem.writePrivateText(
+      paths.configFile,
+      '{"accountNames":{"personal":"bee"},"hiddenProviders":{"personal":["future-ai","codex"]}}'
+    );
+    expect((await client.call(listAccounts, {}))[0]?.displayName).toBe('bee');
+    expect(await client.call(listHiddenProviders, {})).toEqual([{ account: 'personal', providers: ['codex'] }]);
+  });
+  it('clears stale hidden providers when creating a new cell with a previously hand-deleted name', async () => {
+    const { client, fileSystem, paths } = createTestServer();
+    await fileSystem.writePrivateText(paths.configFile, '{"hiddenProviders":{"work":["codex"]}}');
+    await client.call(createAccount, { name: 'work' });
+    expect(await client.call(listHiddenProviders, {})).toEqual([]);
+  });
+  it('stores hidden providers on the machine the request names', async () => {
+    const mac = createTestServer();
+    const devbox = createTestServer({ hostname: 'devbox' });
+    await mac.client.call(addMachine, { target: 'bee@devbox' });
+    mac.remotes.connect('devbox', devbox.router);
+    await mac.client.call(
+      setHiddenProviders,
+      { account: 'personal', providers: ['opencode'] },
+      { machineId: 'devbox' }
+    );
+    expect(await mac.client.call(listHiddenProviders, {}, { machineId: 'devbox' })).toEqual([
+      { account: 'personal', providers: ['opencode'] },
+    ]);
+    expect(await mac.client.call(listHiddenProviders, {})).toEqual([]);
+    expect(JSON.parse((await devbox.fileSystem.readText(devbox.paths.configFile))!).hiddenProviders).toEqual({
+      personal: ['opencode'],
+    });
+    expect(await mac.fileSystem.readText(mac.paths.configFile)).toBeUndefined();
   });
 });

@@ -186,7 +186,7 @@ function _choicesOf(
   const providers = new Set<string>();
   for (const account of accounts) {
     names.set(account.name, account.displayName);
-    for (const seat of account.visibleSeats) providers.add(seat.provider);
+    for (const seat of account.installedSeats) providers.add(seat.provider);
   }
   for (const { seats } of Object.values(machineLimits)) {
     for (const seat of seats) {

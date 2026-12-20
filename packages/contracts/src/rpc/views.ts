@@ -51,6 +51,12 @@ export const AccountView = z.strictObject({
 });
 export type AccountView = z.infer<typeof AccountView>;
 
+export const AccountHiddenProviders = z.strictObject({
+  account: z.string(),
+  providers: z.array(z.enum(ProviderId)),
+});
+export type AccountHiddenProviders = z.infer<typeof AccountHiddenProviders>;
+
 export const SeatStatus = z.strictObject({
   login: z.enum(LoginState),
   identity: z.string().optional(),
