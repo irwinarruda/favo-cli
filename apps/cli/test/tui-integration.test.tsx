@@ -394,4 +394,45 @@ describe('the TUI on a real backend', () => {
     mockInput.pressKey('o');
     await waitForFrame((frame) => frame.includes('Antigravity has no sign-out command.'));
   });
+  test('hides a provider on the right machine, persists it in config.json and recovers it from the modal', async () => {
+    const { mac, devbox, mockInput, flush, waitForFrame } = await openFleet();
+    useApp.getState().selectRow('seat:devbox/personal/codex');
+    await flush();
+    mockInput.pressKey('H');
+    await waitForFrame((frame) => frame.includes('Hid Codex in personal. Press f to bring it back.'));
+    expect(JSON.parse((await devbox.fileSystem.readText(devbox.paths.configFile))!).hiddenProviders).toEqual({
+      personal: ['codex'],
+    });
+    expect(await mac.fileSystem.readText(mac.paths.configFile)).toBeUndefined();
+    await useApp.getState().refreshMachine('devbox');
+    await flush();
+    expect(useApp.getState().combRows.map((row) => row.key)).not.toContain('seat:devbox/personal/codex');
+    mockInput.pressKey('f');
+    await waitForFrame((frame) => frame.includes('providers on devbox') && frame.includes('hidden'));
+    mockInput.pressKey('a');
+    await waitForFrame((frame) => !frame.includes('⬡ Codex'));
+    expect(JSON.parse((await devbox.fileSystem.readText(devbox.paths.configFile))!).hiddenProviders).toBeUndefined();
+  });
+  test('keeps an older remote machine working when it does not know hidden providers', async () => {
+    const { mac, devbox, flush, renderOnce, captureCharFrame } = await openFleet();
+    mac.remotes.connect('devbox', {
+      send: async (request) => {
+        if (request.method === 'accounts.listHiddenProviders') {
+          return {
+            id: request.id,
+            ok: false,
+            error: { code: 'unknownMethod', message: `Unknown method "${request.method}".` },
+          };
+        }
+        return devbox.router.send(request);
+      },
+    });
+    await useApp.getState().refreshMachine('devbox');
+    useApp.getState().selectRow('seat:devbox/personal/claude');
+    await flush();
+    await renderOnce();
+    expect(useApp.getState().machinesWithoutHiddenProviders).toContain('devbox');
+    expect(captureCharFrame()).toContain('devbox@bee.dev');
+    expect(captureCharFrame()).not.toContain('f providers');
+  });
 });

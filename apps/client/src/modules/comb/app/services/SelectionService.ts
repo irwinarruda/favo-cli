@@ -30,9 +30,11 @@ export const createSelectionService: ServiceCreator<SelectionService> = (set, ge
       selectedRow,
       selectedSeat,
       selectedMachine: machines.find((machine) => machine.id === selectedRow?.machineId),
-      selectedAccount: accounts.find(
-        (account) => account.machineId === selectedSeat?.machineId && account.name === selectedSeat.account
-      ),
+      selectedAccount:
+        selectedRow?.account ??
+        accounts.find(
+          (account) => account.machineId === selectedSeat?.machineId && account.name === selectedSeat.account
+        ),
     };
   }),
   selectedRowKey: undefined,
@@ -47,14 +49,15 @@ export const createSelectionService: ServiceCreator<SelectionService> = (set, ge
     if (next) selectRow(next.key);
   },
   moveAccount(delta) {
-    const { combRows, selectedSeat, selectRow, accounts } = get();
-    if (!selectedSeat) return;
-    const siblings = accounts.filter((account) => account.machineId === selectedSeat.machineId);
-    const index = siblings.findIndex((account) => account.name === selectedSeat.account);
+    const { combRows, selectedSeat, selectedAccount, selectRow, accounts } = get();
+    if (!selectedAccount) return;
+    const siblings = accounts.filter((account) => account.machineId === selectedAccount.machineId);
+    const index = siblings.findIndex((account) => account.name === selectedAccount.name);
     const target = siblings[index + delta];
     if (!target) return;
-    const provider = target.visibleSeats.find((seat) => seat.provider === selectedSeat.provider);
-    const row = combRows.find((candidate) => candidate.key === (provider ?? target.visibleSeats[0])?.key);
+    const provider = selectedSeat && target.visibleSeats.find((seat) => seat.provider === selectedSeat.provider);
+    const targetKey = (provider ?? target.visibleSeats[0])?.key ?? target.emptyRowKey;
+    const row = combRows.find((candidate) => candidate.key === targetKey);
     if (row) selectRow(row.key);
   },
   moveMachine(delta) {

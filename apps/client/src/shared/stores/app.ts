@@ -1,6 +1,10 @@
 import { create, type StateCreator } from 'zustand';
 import { composeServices, computed } from '@/libs/zustand';
 import { type AccountService, createAccountService } from '@/modules/accounts/app/services/AccountService';
+import {
+  createProviderVisibilityService,
+  type ProviderVisibilityService,
+} from '@/modules/accounts/app/services/ProviderVisibilityService';
 import { createFleetService, type FleetService } from '@/modules/comb/app/services/FleetService';
 import { createSelectionService, type SelectionService } from '@/modules/comb/app/services/SelectionService';
 import { createDirectoryService, type DirectoryService } from '@/modules/directories/app/services/DirectoryService';
@@ -21,6 +25,7 @@ export type AppService = ThemeService &
   SessionService &
   ThreadService &
   AccountService &
+  ProviderVisibilityService &
   MachineService &
   UsageService &
   LimitsService &
@@ -40,6 +45,7 @@ export const useApp = create<AppService>()(
       createSessionService(...args),
       createThreadService(...args),
       createAccountService(...args),
+      createProviderVisibilityService(...args),
       createMachineService(...args),
       createUsageService(...args),
       createLimitsService(...args),

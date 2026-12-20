@@ -1,8 +1,10 @@
 import { adoptAccount } from '@favo/contracts/rpc/accounts/adopt-account';
 import { createAccount } from '@favo/contracts/rpc/accounts/create-account';
 import { listAccounts } from '@favo/contracts/rpc/accounts/list-accounts';
+import { listHiddenProviders } from '@favo/contracts/rpc/accounts/list-hidden-providers';
 import { removeAccount } from '@favo/contracts/rpc/accounts/remove-account';
 import { renameAccount } from '@favo/contracts/rpc/accounts/rename-account';
+import { setHiddenProviders } from '@favo/contracts/rpc/accounts/set-hidden-providers';
 import { installHooks } from '@favo/contracts/rpc/hooks/install-hooks';
 import { listHooks } from '@favo/contracts/rpc/hooks/list-hooks';
 import { refreshHooks } from '@favo/contracts/rpc/hooks/refresh-hooks';
@@ -31,6 +33,8 @@ export function registerAccountsController(
   router.handle(createAccount, ({ name }) => accounts.create(name));
   router.handle(renameAccount, ({ name, newName }) => accounts.rename(name, newName));
   router.handle(removeAccount, ({ name }) => accounts.remove(name));
+  router.handle(listHiddenProviders, () => accounts.hiddenProviders());
+  router.handle(setHiddenProviders, ({ account, providers }) => accounts.setHiddenProviders(account, providers));
   router.handle(adoptAccount, ({ name, provider, from }) => accounts.adopt(name, provider, from));
   router.handle(getSeatStatus, ({ account, provider }) => seats.status(account, provider));
   router.handle(inspectSeat, ({ account, provider }) => seats.inspect(account, provider));

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Hide individual providers per account from the comb so cells only show the tools you use there. Press `H` on a seat to hide it, or press `f` (or click `f providers` / the hidden count) to open a modal on that machine where you can hide or bring providers back at any time; hidden providers stay signed in, keep working from the CLI, and are saved in each machine's `~/.favo/config.json`.
+
 ## [0.19.1] - 2026-12-17
 
 ### Changed

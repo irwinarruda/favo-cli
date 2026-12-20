@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'bun:test';
-import { assertAccountName, isPersonalAccount, seatHomeOf } from '#domain/accounts/account';
+import {
+  assertAccountName,
+  isPersonalAccount,
+  normalizeHiddenProviders,
+  seatHomeOf,
+  toggleHiddenProvider,
+} from '#domain/accounts/account';
+import { ProviderId } from '#domain/providers/provider';
 
 const paths = { home: '/Users/bee', accounts: '/Users/bee/.favo/accounts' };
 
@@ -23,5 +30,16 @@ describe('accounts', () => {
     expect(isPersonalAccount('personal')).toBe(true);
     expect(seatHomeOf(paths, 'personal', 'claude')).toBe('/Users/bee/.claude');
     expect(seatHomeOf(paths, 'personal', 'antigravity')).toBe('/Users/bee/.gemini/antigravity-cli');
+  });
+  it('keeps hidden providers unique, drops unknown names and keeps provider order', () => {
+    expect(normalizeHiddenProviders([ProviderId.opencode, 'future', ProviderId.claude, ProviderId.opencode])).toEqual([
+      ProviderId.claude,
+      ProviderId.opencode,
+    ]);
+  });
+  it('toggles a provider in or out of the hidden list', () => {
+    const hidden = toggleHiddenProvider([ProviderId.opencode], ProviderId.codex);
+    expect(hidden).toEqual([ProviderId.codex, ProviderId.opencode]);
+    expect(toggleHiddenProvider(hidden, ProviderId.codex)).toEqual([ProviderId.opencode]);
   });
 });

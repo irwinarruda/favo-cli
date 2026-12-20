@@ -1,17 +1,21 @@
+import type { AccountHiddenProviders } from '@favo/contracts/rpc/views';
+import { isOlderFavoError } from '@favo/domain/machines/machine';
 import { computeFrom } from '@/libs/zustand';
 import type { Account } from '@/modules/comb/app/entities/Account';
 import type { Machine } from '@/modules/comb/app/entities/Machine';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
 import { MachinePresence } from '@/modules/comb/app/enums/MachinePresence';
+import type { IFleetRepository } from '@/modules/comb/app/repositories/IFleetRepository';
 import { container } from '@/shared/container';
 import type { ServiceCreator } from '@/shared/stores/app';
 
-export type CombRow = { key: string; machineId: string; seat?: Seat };
+export type CombRow = { key: string; machineId: string; seat?: Seat; account?: Account };
 export type FleetSummary = { machines: number; accounts: number; signedIn: number };
 
 export type FleetService = {
   machines: Machine[];
   accounts: Account[];
+  machinesWithoutHiddenProviders: string[];
   isFleetLoading: boolean;
   combRows: CombRow[];
   fleetSummary: FleetSummary;
@@ -21,6 +25,7 @@ export type FleetService = {
   loadMachine(machine: Machine): Promise<void>;
   refreshSeat(seat: Seat): Promise<void>;
   updateSeat(key: string, change: (seat: Seat) => Seat): void;
+  updateAccount(key: string, change: (account: Account) => Account): void;
   setMachinePresence(machineId: string, presence: MachinePresence, message?: string): void;
 };
 
@@ -36,6 +41,7 @@ export const createFleetService: ServiceCreator<FleetService> = (set, get) => ({
   ),
   machines: [],
   accounts: [],
+  machinesWithoutHiddenProviders: [],
   isFleetLoading: false,
   async loadFleet() {
     try {
@@ -74,8 +80,23 @@ export const createFleetService: ServiceCreator<FleetService> = (set, get) => ({
     const refreshed = machine.withStatus(status);
     set((state) => ({ machines: state.machines.map((item) => (item.id === machineId ? refreshed : item)) }));
     async function loadSeats() {
-      const accounts = refreshed.isOnline ? await fleetRepository.getAccounts(refreshed) : [];
-      set((state) => ({ accounts: _mergeAccounts(state.machines, state.accounts, machineId, accounts) }));
+      if (!refreshed.isOnline) {
+        set((state) => ({ accounts: _mergeAccounts(state.machines, state.accounts, machineId, []) }));
+        return;
+      }
+      const [loaded, hidden] = await Promise.all([
+        fleetRepository.getAccounts(refreshed),
+        _hiddenProvidersOn(fleetRepository, machineId),
+      ]);
+      const accounts = _withHiddenProviders(loaded, hidden.entries);
+      set((state) => ({
+        accounts: _mergeAccounts(state.machines, state.accounts, machineId, accounts),
+        machinesWithoutHiddenProviders: _withoutSupport(
+          state.machinesWithoutHiddenProviders,
+          machineId,
+          hidden.isSupported
+        ),
+      }));
       const seats = accounts.flatMap((account) => account.visibleSeats);
       await Promise.all(seats.map((seat) => get().refreshSeat(seat)));
     }
@@ -91,6 +112,9 @@ export const createFleetService: ServiceCreator<FleetService> = (set, get) => ({
   updateSeat(key, change) {
     set((state) => ({ accounts: state.accounts.map((account) => account.withSeat(key, change)) }));
   },
+  updateAccount(key, change) {
+    set((state) => ({ accounts: state.accounts.map((account) => (account.key === key ? change(account) : account)) }));
+  },
   setMachinePresence(machineId, presence, message) {
     set((state) => ({
       machines: state.machines.map((machine) =>
@@ -100,13 +124,39 @@ export const createFleetService: ServiceCreator<FleetService> = (set, get) => ({
   },
 });
 
+async function _hiddenProvidersOn(fleetRepository: IFleetRepository, machineId: string) {
+  try {
+    return { entries: await fleetRepository.getHiddenProviders(machineId), isSupported: true };
+  } catch (error) {
+    if (isOlderFavoError(error)) return { entries: [], isSupported: false };
+    throw error;
+  }
+}
+
+function _withHiddenProviders(accounts: Account[], hidden: AccountHiddenProviders[]) {
+  const byAccount = new Map(hidden.map(({ account, providers }) => [account, providers]));
+  return accounts.map((account) => account.withHiddenProviders(byAccount.get(account.name) ?? []));
+}
+
+function _withoutSupport(machinesWithout: string[], machineId: string, isSupported: boolean) {
+  if (isSupported) return machinesWithout.filter((id) => id !== machineId);
+  return [...new Set([...machinesWithout, machineId])];
+}
+
 function _rowsOf(machines: Machine[], accounts: Account[]) {
   return machines.flatMap<CombRow>((machine) => {
-    const seats = accounts
+    const rows = accounts
       .filter((account) => account.machineId === machine.id)
-      .flatMap((account) => account.visibleSeats);
-    if (seats.length === 0) return [{ key: `machine:${machine.id}`, machineId: machine.id }];
-    return seats.map((seat) => ({ key: seat.key, machineId: machine.id, seat }));
+      .flatMap<CombRow>((account) => {
+        const visible = account.visibleSeats;
+        if (visible.length > 0) {
+          return visible.map((seat) => ({ key: seat.key, machineId: machine.id, seat, account }));
+        }
+        if (account.hiddenSeats.length > 0) return [{ key: account.emptyRowKey, machineId: machine.id, account }];
+        return [];
+      });
+    if (rows.length === 0) return [{ key: `machine:${machine.id}`, machineId: machine.id }];
+    return rows;
   });
 }
 

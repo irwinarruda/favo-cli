@@ -83,6 +83,30 @@ export const Scenes: Record<string, Scene> = {
     keys: ['b'],
     stage: stageThreads,
   },
+  'favo-providers-hidden': {
+    themeId: 'honey',
+    keys: [Key.right, Key.right],
+    stage() {
+      mockDb.hiddenProviders = {
+        local: {
+          work: [ProviderId.opencode],
+          client: [ProviderId.claude, ProviderId.codex],
+        },
+      };
+    },
+  },
+  'favo-providers-modal': {
+    themeId: 'honey',
+    keys: [Key.right, 'f', Key.down, Key.down],
+    stage() {
+      mockDb.hiddenProviders = {
+        local: {
+          work: [ProviderId.opencode],
+          client: [ProviderId.codex],
+        },
+      };
+    },
+  },
   'favo-update': {
     themeId: 'honey',
     keys: [Key.tab],

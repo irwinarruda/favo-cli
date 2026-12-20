@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { accountOf } from '@/__tests__/db';
+import { Account } from '@/modules/comb/app/entities/Account';
 import { Machine } from '@/modules/comb/app/entities/Machine';
 import { Seat } from '@/modules/comb/app/entities/Seat';
 import { MachinePresence } from '@/modules/comb/app/enums/MachinePresence';
@@ -95,6 +97,20 @@ describe('Machine', () => {
     expect(behind.versionLabel).toBe('older favo 0.1.0');
     expect(machine.withStatus({ state: 'online', version: '0.1.0', isBehind: false }).canUpdate).toBe(false);
     expect(machine.withPresence(MachinePresence.needsInstall).installLabel).toBe('install');
+  });
+});
+
+describe('Account', () => {
+  test('separates installed, visible and hidden seats and counts only visible logins', () => {
+    const raw = accountOf('/Users/bee', 'work', { antigravity: { isInstalled: false } });
+    const account = Account.fromJSON('local', raw, ['codex', 'antigravity'])
+      .withSeat('seat:local/work/claude', (seat) => seat.withStatus({ login: 'signedIn', problems: 0 }))
+      .withSeat('seat:local/work/codex', (seat) => seat.withStatus({ login: 'signedIn', problems: 0 }));
+    expect(account.installedSeats.map((seat) => seat.provider)).toEqual(['claude', 'codex', 'opencode']);
+    expect(account.visibleSeats.map((seat) => seat.provider)).toEqual(['claude', 'opencode']);
+    expect(account.hiddenSeats.map((seat) => seat.provider)).toEqual(['codex']);
+    expect(account.signedInCount).toBe(1);
+    expect(account.withHiddenProviders([]).signedInCount).toBe(2);
   });
 });
 

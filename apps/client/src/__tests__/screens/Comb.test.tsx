@@ -1041,3 +1041,93 @@ describe('going back to a thread', () => {
     expect(frame).toContain('b go back');
   });
 });
+
+describe('hiding providers', () => {
+  test('hides the selected seat with H, keeps h for moving left and tells how to bring it back', async () => {
+    const { app, select, press, waitForFrame, captureCharFrame } = await open();
+    await select('seat:local/work/opencode');
+    await press('H');
+    const frame = await waitForFrame((text) => text.includes('Hid OpenCode in work. Press f to bring it back.'));
+    expect(frame).toContain('work · 1 hidden');
+    expect(app.state.selectedSeat?.key).toBe('seat:local/work/codex');
+    await press('h');
+    expect(app.state.selectedSeat?.key).toBe('seat:local/personal/codex');
+    expect(captureCharFrame()).not.toContain('work\n  ⬡ opencode');
+  });
+  test('opens the modal with f, toggles providers with space, recovers all with a and disables comb keys', async () => {
+    const { app, select, press, pressEscape, waitForFrame, captureCharFrame } = await open();
+    await select('seat:local/work/codex');
+    await press('f');
+    const dialog = await waitForFrame((text) => text.includes('providers on macbook'));
+    expect(dialog).toContain('Only the comb hides them. Logins stay intact.');
+    expect(dialog).toContain('Claude Code');
+    expect(dialog).toContain('Codex');
+    await press('q', 'x');
+    expect(app.state.isHiddenProvidersOpen).toBe(true);
+    await press(' ');
+    await waitForFrame((text) => text.includes('⬡ Codex') && text.includes('hidden'));
+    expect(mockDb.hiddenProviders.local).toEqual({ work: ['codex'] });
+    await press('a');
+    await waitForFrame((text) => !text.includes('⬡ Codex'));
+    expect(mockDb.hiddenProviders.local).toBeUndefined();
+    await pressEscape();
+    expect(app.state.isHiddenProvidersOpen).toBe(false);
+    expect(captureCharFrame()).not.toContain('providers on macbook');
+  });
+  test('opens the modal by clicking f providers or the hidden badge, and toggles by clicking a row', async () => {
+    const { app, select, press, clickOn, waitFor, waitForFrame } = await open();
+    await select('seat:local/work/opencode');
+    await press('H');
+    await waitForFrame((text) => text.includes('· 1 hidden'));
+    await clickOn('· 1 hidden');
+    await waitForFrame((text) => text.includes('providers on macbook'));
+    expect(app.state.hiddenProviderRows[app.state.hiddenProvidersCursor]?.seat.key).toBe('seat:local/work/opencode');
+    await clickOn('⬡ OpenCode');
+    await waitFor(() => mockDb.hiddenProviders.local === undefined);
+    await press('f');
+    expect(app.state.isHiddenProvidersOpen).toBe(false);
+    await clickOn('f providers');
+    expect(app.state.isHiddenProvidersOpen).toBe(true);
+  });
+  test('handles hiding every installed provider in a cell and lets enter recover them', async () => {
+    const { app, select, press, waitForFrame, captureCharFrame } = await open();
+    await select('seat:local/work/claude');
+    await press('H', 'H', 'H');
+    const frame = await waitForFrame((text) => text.includes('3 hidden · press f to show'));
+    expect(frame).toContain('3 providers hidden');
+    expect(frame).toContain('enter providers');
+    expect(frame).toContain('n rename');
+    expect(frame).toContain('x delete');
+    await press('RETURN');
+    await waitForFrame((text) => text.includes('providers on macbook'));
+    await press(' ', 'RETURN');
+    await waitForFrame((text) => text.includes('bee@work.dev'));
+    expect(app.state.selectedSeat?.key).toBe('seat:local/work/claude');
+    expect(captureCharFrame()).toContain('work · 2 hidden');
+  });
+  test('hides provider controls on a machine with an older favo', async () => {
+    const view = await open();
+    mockDb.hiddenProviderFailures.devbox = new DomainError(DomainErrorCode.unknownMethod, 'Unknown method.');
+    await view.app.state.refreshMachine('devbox');
+    await view.select('seat:devbox/personal/claude');
+    await dismissNotice(view);
+    expect(view.captureCharFrame()).not.toContain('f providers');
+    await view.press('f', 'H');
+    expect(view.app.state.isHiddenProvidersOpen).toBe(false);
+    expect(view.app.state.selectedSeat?.key).toBe('seat:devbox/personal/claude');
+  });
+  test('fits its modal and hints inside an 80 by 24 terminal and lists the keys in help', async () => {
+    const { press, pressEscape, waitForFrame } = await open({ width: 80, height: 24 });
+    await press('f');
+    const frame = await waitForFrame((text) => text.includes('esc done'));
+    const lines = frame.split('\n');
+    const top = lines.find((line) => line.includes('providers on macbook'))!;
+    const dialogRight = top.lastIndexOf('╮');
+    const hints = lines.find((line) => line.includes('esc done'))!;
+    expect(hints.indexOf('esc done') + 'esc done'.length).toBeLessThan(dialogRight);
+    expect(hints[dialogRight]).toBe('│');
+    await pressEscape();
+    await press('?');
+    await waitForFrame((text) => text.includes('H / f') && text.includes('hide / show providers'));
+  });
+});

@@ -1,4 +1,4 @@
-import { type ProviderId, Providers } from '#domain/providers/provider';
+import { type ProviderId, ProviderOrder, Providers } from '#domain/providers/provider';
 import { assertDomain, DomainErrorCode } from '#domain/shared/domain-error';
 
 export const PersonalAccount = 'personal';
@@ -26,4 +26,13 @@ export function assertAccountName(name: string) {
 export function seatHomeOf(paths: { home: string; accounts: string }, account: string, provider: ProviderId) {
   if (isPersonalAccount(account)) return `${paths.home}/${Providers[provider].personalHome}`;
   return `${paths.accounts}/${account}/${provider}`;
+}
+
+export function normalizeHiddenProviders(providers: readonly string[]) {
+  return ProviderOrder.filter((provider) => providers.includes(provider));
+}
+
+export function toggleHiddenProvider(hidden: readonly ProviderId[], provider: ProviderId) {
+  const next = hidden.includes(provider) ? hidden.filter((other) => other !== provider) : [...hidden, provider];
+  return normalizeHiddenProviders(next);
 }
