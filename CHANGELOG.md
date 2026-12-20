@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-19
+
 ### Added
 
 - Hide individual providers per account from the comb so cells only show the tools you use there. Press `H` on a seat to hide it, or press `f` (or click `f providers` / the hidden count) to open a modal on that machine where you can hide or bring providers back at any time; hidden providers stay signed in, keep working from the CLI, and are saved in each machine's `~/.favo/config.json`.
@@ -239,7 +241,8 @@
 - A TUI that shows every machine, account and login, plus a command for everything it does.
 - Native on macOS, Linux and Windows, installed with `npm install --global favo-cli`.
 
-[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.19.1...HEAD
+[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/irwinarruda/favo-cli/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/irwinarruda/favo-cli/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/irwinarruda/favo-cli/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/irwinarruda/favo-cli/compare/v0.17.0...v0.18.0
