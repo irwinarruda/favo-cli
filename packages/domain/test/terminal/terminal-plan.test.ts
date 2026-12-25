@@ -25,8 +25,8 @@ const Hostile = [
 ];
 
 describe('shell plans', () => {
-  it('asks ssh for a real terminal and sends no command, so the login shell of any system starts', () => {
-    expect(remoteShellPlan('bee@devbox')).toEqual({
+  it('asks ssh for a real terminal and sends no command, so the login shell starts', () => {
+    expect(remoteShellPlan('bee@devbox', 'posix', {})).toEqual({
       command: 'ssh',
       args: ['-t', '--', 'bee@devbox'],
       env: {},
@@ -34,25 +34,55 @@ describe('shell plans', () => {
     });
   });
   it('sets no ssh option, so your own config decides and a jump host has time to ask for a password', () => {
-    expect(remoteShellPlan('devbox').args).not.toContain('-o');
+    expect(remoteShellPlan('devbox', undefined, { TERM: 'xterm-ghostty' }).args).toEqual(['-t', '--', 'devbox']);
+  });
+  it.each(['xterm-ghostty', 'xterm-kitty', 'alacritty', 'wezterm', 'foot'])(
+    'introduces %s by a name every machine can draw for',
+    (name) => {
+      expect(remoteShellPlan('devbox', undefined, { TERM: name }).env).toEqual({ TERM: 'xterm-256color' });
+    }
+  );
+  it.each(['screen.xterm-256color', 'screen-256color-bce', 'tmux-ghostty'])(
+    'keeps %s a multiplexer, whose Home and End keys differ from those of a terminal',
+    (name) => {
+      expect(remoteShellPlan('devbox', undefined, { TERM: name }).env).toEqual({ TERM: 'screen-256color' });
+    }
+  );
+  it.each(['xterm-256color', 'tmux-256color', 'screen', 'linux', 'dumb', '', undefined])(
+    'leaves the terminal name %p as it is',
+    (name) => {
+      expect(remoteShellPlan('devbox', undefined, { TERM: name }).env).toEqual({});
+    }
+  );
+  it('teaches the command prompt of a Windows machine to clear, and gives PowerShell back to who uses it', () => {
+    expect(remoteShellPlan('bee@winbox', 'windows', {}).args).toEqual([
+      '-t',
+      '--',
+      'bee@winbox',
+      'set FAVO_SHELL=;.(Get-Process -Id $PID).Path #& cmd.exe /k doskey clear=cls',
+    ]);
   });
   it.each([
-    ['the shell you use', { SHELL: '/bin/zsh' }, false, '/bin/zsh'],
-    ['sh when none is set', {}, false, '/bin/sh'],
-    ['the command prompt on Windows', { ComSpec: 'C:\\Windows\\cmd.exe' }, true, 'C:\\Windows\\cmd.exe'],
-    ['sh when the shell is set but empty', { SHELL: '' }, false, '/bin/sh'],
-    ['sh when the shell is only spaces', { SHELL: '  ' }, false, '/bin/sh'],
-    ['the command prompt Windows names in capitals', { COMSPEC: 'C:\\Windows\\cmd.exe' }, true, 'C:\\Windows\\cmd.exe'],
+    ['the shell you use', { SHELL: '/bin/zsh' }, '/bin/zsh'],
+    ['sh when none is set', {}, '/bin/sh'],
+    ['sh when the shell is set but empty', { SHELL: '' }, '/bin/sh'],
+    ['sh when the shell is only spaces', { SHELL: '  ' }, '/bin/sh'],
+  ])('opens %s on this machine', (_name, env, command) => {
+    expect(localShellPlan(env, false)).toEqual({ command, args: [], env: {}, unsetEnv: [] });
+  });
+  it.each([
+    ['the command prompt', { ComSpec: 'C:\\Windows\\cmd.exe' }, 'C:\\Windows\\cmd.exe'],
+    ['the command prompt Windows names in capitals', { COMSPEC: 'C:\\Windows\\cmd.exe' }, 'C:\\Windows\\cmd.exe'],
     [
       'the one in capitals when the other is empty',
       { ComSpec: '', COMSPEC: 'C:\\Windows\\cmd.exe' },
-      true,
       'C:\\Windows\\cmd.exe',
     ],
-    ['cmd.exe when Windows names an empty one', { ComSpec: '', COMSPEC: ' ' }, true, 'cmd.exe'],
-    ['cmd.exe when Windows names none, not the path Git Bash sets', { SHELL: '/usr/bin/bash' }, true, 'cmd.exe'],
-  ])('opens %s on this machine', (_name, env, isWindows, command) => {
-    expect(localShellPlan(env, isWindows)).toEqual({ command, args: [], env: {}, unsetEnv: [] });
+    ['cmd.exe when Windows names an empty one', { ComSpec: '', COMSPEC: ' ' }, 'cmd.exe'],
+    ['cmd.exe when Windows names none, not the path Git Bash sets', { SHELL: '/usr/bin/bash' }, 'cmd.exe'],
+  ])('opens %s on this Windows machine, with clear', (_name, env, command) => {
+    const args = ['/k', 'doskey', 'clear=cls'];
+    expect(localShellPlan(env, true)).toEqual({ command, args, env: {}, unsetEnv: [] });
   });
 });
 

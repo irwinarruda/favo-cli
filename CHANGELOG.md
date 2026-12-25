@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A shell opened with `S` on another machine no longer garbles what you type, and `clear` works there, when your terminal is one that machine has never heard of, such as Ghostty or Kitty. favo now introduces it as `xterm-256color`, which every machine knows.
+- `clear` now clears the screen in a Windows command prompt opened with `S`.
+
 ## [0.21.0] - 2026-12-25
 
 ### Added
