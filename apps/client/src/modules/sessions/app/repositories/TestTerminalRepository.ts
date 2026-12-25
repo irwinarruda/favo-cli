@@ -1,5 +1,6 @@
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
-import type { TerminalAction } from '@favo/domain/terminal/terminal-plan';
+import { remoteShellPlan, type TerminalAction } from '@favo/domain/terminal/terminal-plan';
+import type { Machine } from '@/modules/comb/app/entities/Machine';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
 import type { ITerminalRepository } from '@/modules/sessions/app/repositories/ITerminalRepository';
 
@@ -10,5 +11,10 @@ export class TestTerminalRepository implements ITerminalRepository {
     }
     const args = [action, seat.account, ...(thread ? [thread] : [])];
     return { command: seat.command, args, env: {}, unsetEnv: [], cwd: directory };
+  }
+
+  async planShell(machine: Machine) {
+    if (machine.target) return remoteShellPlan(machine.target);
+    return { command: '/bin/zsh', args: [], env: {}, unsetEnv: [] };
   }
 }

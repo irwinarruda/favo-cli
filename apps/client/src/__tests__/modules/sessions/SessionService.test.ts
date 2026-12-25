@@ -257,6 +257,144 @@ describe('SessionService', () => {
   });
 });
 
+describe('a shell on the selected machine', () => {
+  const devboxSeat = 'seat:devbox/personal/codex';
+  const sshTo = (target: string) => ['-t', '--', target];
+
+  test('opens over ssh and comes back to the same row', async () => {
+    const app = await getApp();
+    app.state.selectRow(devboxSeat);
+    await app.state.openSelectedMachineShell();
+    expect(mockDb.terminalRuns.map(({ command, args }) => ({ command, args }))).toEqual([
+      { command: 'ssh', args: sshTo('bee@devbox') },
+    ]);
+    expect(app.state.selectedRow?.key).toBe(devboxSeat);
+    expect(app.state.toast?.kind).not.toBe('error');
+  });
+  test('opens your own shell on this machine', async () => {
+    const app = await getApp();
+    await app.state.openSelectedMachineShell();
+    expect(mockDb.terminalRuns[0]?.command).toBe('/bin/zsh');
+  });
+  test('opens on a machine that did not answer favo', async () => {
+    const app = await getApp();
+    app.state.selectRow('machine:studio');
+    await app.state.openSelectedMachineShell();
+    expect(mockDb.terminalRuns[0]?.args).toEqual(sshTo('bee@studio'));
+  });
+  test('shows what you changed there, such as a new login', async () => {
+    const app = await getApp();
+    app.state.selectRow('seat:devbox/personal/opencode');
+    mockDb.seatStatuses['seat:devbox/personal/opencode'] = { login: 'signedIn', identity: 'new@bee.dev', problems: 0 };
+    await app.state.openSelectedMachineShell();
+    expect(app.state.selectedSeat?.identity).toBe('new@bee.dev');
+  });
+  test.each([1, 127, 130])('says nothing when the last command in it ended with %i', async (code) => {
+    const app = await getApp();
+    app.state.selectRow(devboxSeat);
+    mockDb.terminalExitCode = code;
+    await app.state.openSelectedMachineShell();
+    expect(app.state.toast?.kind).not.toBe('error');
+  });
+  test('says when ssh failed, and stays on the machine even once its seats are gone', async () => {
+    const app = await getApp();
+    app.state.selectRow(devboxSeat);
+    mockDb.terminalExitCode = 255;
+    mockDb.machineStatuses.devbox = { state: 'offline', message: 'devbox: Connection refused' };
+    await app.state.openSelectedMachineShell();
+    expect(app.state.toast).toMatchObject({
+      message: 'devbox: ssh ended with code 255, usually a failed or dropped connection.',
+      kind: 'error',
+    });
+    expect(app.state.selectedRow?.key).toBe('machine:devbox');
+    expect(app.state.selectedMachine?.message).toBe('devbox: Connection refused');
+  });
+  test('shows a thread and a link that changed in the shell', async () => {
+    const app = await getApp();
+    app.state.selectRow('seat:local/personal/claude');
+    await app.state.loadSelectedThreads();
+    const [newest] = app.state.selectedThreads;
+    container.get('ITerminalGateway').run = async () => {
+      mockDb.threads['seat:local/personal/claude'] = [{ ...newest!, id: 'made-in-the-shell' }];
+      mockDb.inspection = { ...mockDb.inspection, unclassified: ['made-in-the-shell'] };
+      return 0;
+    };
+    await app.state.openSelectedMachineShell();
+    expect(app.state.selectedThreads.map(({ id }) => id)).toEqual(['made-in-the-shell']);
+    expect(app.state.inspection?.unclassified).toEqual(['made-in-the-shell']);
+  });
+  test('never points at this computer while a machine you just repaired loads', async () => {
+    const app = await getApp();
+    app.state.selectRow('machine:studio');
+    mockDb.machineStatuses.studio = { state: 'online' };
+    mockDb.accounts.studio = mockDb.accounts.devbox!;
+    const machinesSeen = new Set<string | undefined>();
+    container.get('IFleetRepository').getSeatStatus = async () => {
+      machinesSeen.add(app.state.selectedMachine?.id);
+      throw new Error('one seat could not be read');
+    };
+    await expect(app.state.openSelectedMachineShell()).rejects.toThrow('one seat could not be read');
+    expect([...machinesSeen]).toEqual(['studio']);
+    expect(app.state.selectedMachine?.id).toBe('studio');
+  });
+  test('opens while a launch still waits for a machine that went silent', async () => {
+    const app = await getApp();
+    const repository = container.get('ITerminalRepository');
+    const { promise, resolve } = Promise.withResolvers<{
+      command: string;
+      args: string[];
+      env: Record<string, string>;
+      unsetEnv: string[];
+    }>();
+    repository.plan = () => promise;
+    app.state.selectRow('seat:devbox/personal/claude');
+    const launch = app.state.launchSelectedSeat();
+    await app.state.openSelectedMachineShell();
+    expect(mockDb.terminalRuns.map(({ command }) => command)).toEqual(['ssh']);
+    resolve({ command: 'claude', args: [], env: {}, unsetEnv: [] });
+    await launch;
+  });
+  test('follows you when you moved on while the machine was checked again', async () => {
+    const app = await getApp();
+    app.state.selectRow(devboxSeat);
+    const repository = container.get('IFleetRepository');
+    repository.getMachineStatus = async () => {
+      app.state.selectRow('seat:local/work/claude');
+      return { state: 'offline' };
+    };
+    await app.state.openSelectedMachineShell();
+    expect(app.state.selectedRow?.key).toBe('seat:local/work/claude');
+  });
+  test('does not blame ssh for a shell on this machine', async () => {
+    const app = await getApp();
+    mockDb.terminalExitCode = 255;
+    await app.state.openSelectedMachineShell();
+    expect(app.state.toast?.kind).not.toBe('error');
+  });
+  test('gives the terminal to one program at a time', async () => {
+    const app = await getApp();
+    const { promise, resolve } = Promise.withResolvers<number>();
+    let runs = 0;
+    container.get('ITerminalGateway').run = () => {
+      runs++;
+      return promise;
+    };
+    const first = app.state.openSelectedMachineShell();
+    await app.state.openSelectedMachineShell();
+    await app.state.openSelectedSeat();
+    resolve(0);
+    await first;
+    expect(runs).toBe(1);
+    expect(app.state.isTerminalBusy).toBe(false);
+  });
+  test('is free again when the program could not start', async () => {
+    const app = await getApp();
+    container.get('ITerminalGateway').run = () => Promise.reject(new Error('Executable not found in $PATH: "ssh"'));
+    await expect(app.state.openSelectedMachineShell()).rejects.toThrow('Executable not found');
+    expect(app.state.isTerminalBusy).toBe(false);
+  });
+});
+
 describe('watching the app login after opening the app', () => {
   const work = 'seat:local/work/claude';
   const personal = 'seat:local/personal/claude';

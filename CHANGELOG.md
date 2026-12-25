@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- Press `S` in the comb to open a shell on the selected machine, with the same ssh or Tailscale target favo already uses, or your own shell on this computer. Type `exit` to come back to the same row. It works even where favo is not installed yet.
+
+### Fixed
+
+- Keys typed while a provider was closing no longer reach the comb as commands, a second key press no longer starts a second program in the same terminal, and the comb no longer comes back garbled when a program was cut off mid-screen.
+- When the row you had selected goes away, for example because its machine went offline, the comb stays on that machine instead of jumping to this computer.
+
 ## [0.20.0] - 2026-12-19
 
 ### Added

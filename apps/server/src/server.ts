@@ -161,6 +161,7 @@ export function createServer(gateways: ServerGateways, options: ServerOptions) {
     directories,
     config,
     providerRuns,
+    paths,
     callerEnv,
     binary
   );

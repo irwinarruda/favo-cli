@@ -1,6 +1,6 @@
 import type { RpcTransport } from '@favo/contracts/rpc/envelope';
 import type { TerminalPlan } from '@favo/domain/terminal/terminal-plan';
-import { createCliRenderer } from '@opentui/core';
+import { createCliRenderer, resolveRenderLib } from '@opentui/core';
 import { createRoot } from '@opentui/react';
 import { App } from '@/App';
 import { RendererTerminalGateway } from '@/shared/app/gateways/RendererTerminalGateway';
@@ -19,7 +19,10 @@ export async function startTui({ transport, runPlan, env }: TuiOptions) {
   bootstrapAppContainer({
     transport,
     clipboardGateway: new SystemClipboardGateway(renderer, env.SSH_CONNECTION !== undefined),
-    terminalGateway: new RendererTerminalGateway(renderer, runPlan),
+    terminalGateway: new RendererTerminalGateway(renderer, runPlan, {
+      write: (text) => process.stdout.write(text),
+      flushInput: () => resolveRenderLib().terminalFlushInput(),
+    }),
   });
   await useApp.getState().loadThemes();
   renderer.setBackgroundColor(useApp.getState().colors.background);

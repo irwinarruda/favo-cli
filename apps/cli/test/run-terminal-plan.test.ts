@@ -16,6 +16,21 @@ function planWith(pidFile: string) {
   return { command: process.execPath, args: ['--version'], env: {}, unsetEnv: [], pidFile };
 }
 
+describe('running a program in the terminal', () => {
+  const plan = { env: {}, unsetEnv: [] };
+
+  it('gives back its exit code, so a failed ssh can be told from a closed shell', async () => {
+    const args = ['-e', 'process.exit(255)'];
+    expect(await runTerminalPlan({ ...plan, command: process.execPath, args }, process.env)).toBe(255);
+  });
+  it('fails with the name of a program that is not installed, and keeps no signal handler', async () => {
+    const handlers = process.listenerCount('SIGINT');
+    const missing = runTerminalPlan({ ...plan, command: 'favo-no-such-ssh', args: [] }, process.env);
+    await expect(missing).rejects.toThrow('favo-no-such-ssh');
+    expect(process.listenerCount('SIGINT')).toBe(handlers);
+  });
+});
+
 describe('the pid file around a provider', () => {
   it('is gone once the provider has exited', async () => {
     const pidFile = `${root}/running/work/claude/launch`;

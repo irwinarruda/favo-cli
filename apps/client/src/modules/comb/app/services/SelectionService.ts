@@ -9,6 +9,7 @@ import type { ServiceCreator } from '@/shared/stores/app';
 
 export type SelectionService = {
   selectedRowKey?: string;
+  selectedMachineId?: string;
   selectedRow?: CombRow;
   selectedSeat?: Seat;
   selectedMachine?: Machine;
@@ -23,8 +24,11 @@ export type SelectionService = {
 
 export const createSelectionService: ServiceCreator<SelectionService> = (set, get) => ({
   ...compute(get, (state) => {
-    const { combRows, selectedRowKey, machines, accounts } = state;
-    const selectedRow = combRows.find((row) => row.key === selectedRowKey) ?? combRows[0];
+    const { combRows, selectedRowKey, selectedMachineId, machines, accounts } = state;
+    const selectedRow =
+      combRows.find((row) => row.key === selectedRowKey) ??
+      combRows.find((row) => row.machineId === selectedMachineId) ??
+      combRows[0];
     const selectedSeat = selectedRow?.seat;
     return {
       selectedRow,
@@ -38,9 +42,11 @@ export const createSelectionService: ServiceCreator<SelectionService> = (set, ge
     };
   }),
   selectedRowKey: undefined,
+  selectedMachineId: undefined,
   inspection: undefined,
   selectRow(key) {
-    set({ selectedRowKey: key, inspection: undefined });
+    const row = get().combRows.find((candidate) => candidate.key === key);
+    set({ selectedRowKey: key, selectedMachineId: row?.machineId, inspection: undefined });
   },
   moveRow(delta) {
     const { combRows, selectedRow, selectRow } = get();

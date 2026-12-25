@@ -1,8 +1,8 @@
 import type { DesktopAppView, ThreadView } from '@favo/contracts/rpc/views';
 import { DesktopLogin, DesktopOpening } from '@favo/domain/desktop/desktop-app';
-import { isOlderFavoError } from '@favo/domain/machines/machine';
+import { isOlderFavoError, SshFailureCode } from '@favo/domain/machines/machine';
 import { ownValue } from '@favo/domain/shared/own-value';
-import { TerminalAction } from '@favo/domain/terminal/terminal-plan';
+import { TerminalAction, type TerminalPlan } from '@favo/domain/terminal/terminal-plan';
 import { compute } from '@/libs/zustand';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
 import { ToastKind } from '@/shared/app/services/ToastService';
@@ -20,6 +20,7 @@ export type SessionService = {
   canOpenDesktopApp: boolean;
   isDesktopAppBusy: boolean;
   appLoginWatch?: AppLoginWatch;
+  isTerminalBusy: boolean;
   loadDesktopApps(machineId: string): Promise<void>;
   loadAppLogin(seat: Seat): Promise<void>;
   watchAppLogin(seat: Seat): Promise<void>;
@@ -29,6 +30,7 @@ export type SessionService = {
   resumeSeatThread(seat: Seat, thread: ThreadView): Promise<void>;
   signInSelectedSeat(): Promise<void>;
   signOutSelectedSeat(): Promise<void>;
+  openSelectedMachineShell(): Promise<void>;
   copySelectedPath(): Promise<void>;
   repairSelectedMachine(): Promise<void>;
 };
@@ -41,6 +43,7 @@ export const createSessionService: ServiceCreator<SessionService> = (set, get) =
   desktopApps: {},
   isDesktopAppBusy: false,
   appLoginWatch: undefined,
+  isTerminalBusy: false,
   async loadDesktopApps(machineId) {
     const previousApps = ownValue(get().desktopApps, machineId) ?? [];
     const desktopApps = await _appsOn(machineId);
@@ -96,24 +99,37 @@ export const createSessionService: ServiceCreator<SessionService> = (set, get) =
     else await signInSelectedSeat();
   },
   async launchSelectedSeat() {
-    const { selectedSeat, launchDirectories, refreshSeat, loadSelectedThreads } = get();
+    const { selectedSeat, launchDirectories, loadSelectedThreads } = get();
     if (!selectedSeat) return;
     const directory = ownValue(launchDirectories, selectedSeat.machineId);
-    await _runInTerminal(selectedSeat, TerminalAction.launch, refreshSeat, directory);
+    await _runSeat(get, set, selectedSeat, { action: TerminalAction.launch, directory });
     await loadSelectedThreads();
   },
   async resumeSeatThread(seat, thread) {
-    const { refreshSeat, loadSelectedThreads } = get();
-    await _runInTerminal(seat, TerminalAction.resume, refreshSeat, thread.directory, thread.id);
+    const { loadSelectedThreads } = get();
+    const { directory, id } = thread;
+    await _runSeat(get, set, seat, { action: TerminalAction.resume, directory, thread: id });
     await loadSelectedThreads();
   },
   async signInSelectedSeat() {
     const { selectedSeat } = get();
-    if (selectedSeat) await _runInTerminal(selectedSeat, TerminalAction.login, get().refreshSeat);
+    if (selectedSeat) await _runSeat(get, set, selectedSeat, { action: TerminalAction.login });
   },
   async signOutSelectedSeat() {
     const { selectedSeat } = get();
-    if (selectedSeat) await _runInTerminal(selectedSeat, TerminalAction.logout, get().refreshSeat);
+    if (selectedSeat) await _runSeat(get, set, selectedSeat, { action: TerminalAction.logout });
+  },
+  async openSelectedMachineShell() {
+    const { selectedMachine: machine, refreshMachine, loadSelectedThreads, inspectSelectedSeat, showToast } = get();
+    if (!machine) return;
+    const terminalRepository = container.get('ITerminalRepository');
+    const code = await _runInTerminal(get, set, () => terminalRepository.planShell(machine));
+    if (code === undefined) return;
+    if (!machine.isLocal && code === SshFailureCode) {
+      showToast(`${machine.name}: ssh ended with code 255, usually a failed or dropped connection.`, ToastKind.error);
+    }
+    await refreshMachine(machine.id);
+    await Promise.all([loadSelectedThreads(), inspectSelectedSeat()]);
   },
   async copySelectedPath() {
     const { selectedSeat, updateSeat, showToast } = get();
@@ -176,16 +192,29 @@ function _ownLoginProviders(desktopApps: DesktopAppView[]) {
   return desktopApps.filter((app) => app.login === DesktopLogin.separate).map((app) => app.provider);
 }
 
-async function _runInTerminal(
+async function _runSeat(
+  get: () => AppService,
+  set: (state: Partial<SessionService>) => void,
   seat: Seat,
-  action: TerminalAction,
-  refreshSeat: (seat: Seat) => Promise<void>,
-  directory?: string,
-  thread?: string
+  { action, directory, thread }: { action: TerminalAction; directory?: string; thread?: string }
 ) {
   const terminalRepository = container.get('ITerminalRepository');
-  const terminalGateway = container.get('ITerminalGateway');
-  const plan = await terminalRepository.plan(seat, action, directory, thread);
-  await terminalGateway.run(plan);
-  await refreshSeat(seat);
+  const code = await _runInTerminal(get, set, () => terminalRepository.plan(seat, action, directory, thread));
+  if (code !== undefined) await get().refreshSeat(seat);
+}
+
+async function _runInTerminal(
+  get: () => AppService,
+  set: (state: Partial<SessionService>) => void,
+  planOf: () => Promise<TerminalPlan>
+) {
+  const plan = await planOf();
+  if (get().isTerminalBusy) return undefined;
+  try {
+    set({ isTerminalBusy: true });
+    const terminalGateway = container.get('ITerminalGateway');
+    return await terminalGateway.run(plan);
+  } finally {
+    set({ isTerminalBusy: false });
+  }
 }

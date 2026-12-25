@@ -1,4 +1,5 @@
 import { listHooks } from '@favo/contracts/rpc/hooks/list-hooks';
+import type { PlanShellParams } from '@favo/contracts/rpc/terminal/plan-shell';
 import type { PlanTerminalParams } from '@favo/contracts/rpc/terminal/plan-terminal';
 import { assertAccountName, isPersonalAccount } from '@favo/domain/accounts/account';
 import { LocalMachineId, type Machine, MachineState } from '@favo/domain/machines/machine';
@@ -7,6 +8,8 @@ import { assertDomain, DomainErrorCode } from '@favo/domain/shared/domain-error'
 import { herdrReleaseStep } from '@favo/domain/terminal/herdr';
 import {
   favoArgumentsFor,
+  localShellPlan,
+  remoteShellPlan,
   remoteTerminalPlan,
   TerminalAction,
   type TerminalPlan,
@@ -19,6 +22,7 @@ import type { MachinesService } from '@/modules/machines/services/machines.servi
 import type { ProviderRunRepository } from '@/modules/providers/repositories/provider-run.repository';
 import type { ProvidersService } from '@/modules/providers/services/providers.service';
 import type { ConfigRepository } from '@/modules/system/repositories/config.repository';
+import type { FavoPaths } from '@/shared/config/favo-paths';
 
 export class TerminalService {
   constructor(
@@ -29,6 +33,7 @@ export class TerminalService {
     private readonly directories: DirectoriesService,
     private readonly config: ConfigRepository,
     private readonly runs: ProviderRunRepository,
+    private readonly paths: FavoPaths,
     private readonly callerEnv: Record<string, string | undefined>,
     private readonly binary?: string
   ) {}
@@ -50,6 +55,14 @@ export class TerminalService {
       return remoteTerminalPlan(machine.target!, machine.system, favoArgumentsFor({ ...params, provider }));
     }
     return this.planLocal(params);
+  }
+
+  async planShell({ machineId }: PlanShellParams): Promise<TerminalPlan> {
+    if (machineId === undefined || machineId === LocalMachineId) {
+      return localShellPlan(this.callerEnv, this.paths.isWindows);
+    }
+    const machine = await this.machines.requireRemote(machineId);
+    return remoteShellPlan(machine.target!);
   }
 
   private async assertKeepsThreads(machine: Machine) {

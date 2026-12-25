@@ -18,6 +18,7 @@ import { addMachine } from '#contracts/rpc/machines/add-machine';
 import { getSeatStatus } from '#contracts/rpc/seats/get-seat-status';
 import { readLimits } from '#contracts/rpc/seats/read-limits';
 import { ping } from '#contracts/rpc/system/ping';
+import { planShell } from '#contracts/rpc/terminal/plan-shell';
 import { planTerminal } from '#contracts/rpc/terminal/plan-terminal';
 import { listThemes } from '#contracts/rpc/themes/list-themes';
 import { selectTheme } from '#contracts/rpc/themes/select-theme';
@@ -127,6 +128,15 @@ describe('method descriptors', () => {
   it('requires a target to add a machine', () => {
     expect(addMachine.params.safeParse({ target: 'bee@devbox' }).success).toBe(true);
     expect(addMachine.params.safeParse({}).success).toBe(false);
+  });
+  it('plans a shell here for any machine, and takes nothing but the machine', () => {
+    expect(planShell.routing).toBe('hub');
+    expect(planShell.params.safeParse({}).success).toBe(true);
+    expect(planShell.params.safeParse({ machineId: 'devbox' }).success).toBe(true);
+    expect(planShell.params.safeParse({ machineId: 'devbox', command: 'calc' }).success).toBe(false);
+    const plan = { command: 'ssh', args: ['-t', '--', 'bee@devbox'], env: {}, unsetEnv: [] };
+    expect(planShell.result.safeParse(plan).success).toBe(true);
+    expect(planShell.result.safeParse({ ...plan, args: 'bee@devbox' }).success).toBe(false);
   });
   it('accepts a terminal plan request for another machine', () => {
     const params = { machineId: 'devbox', action: 'login', account: 'work', provider: 'codex', args: [] };

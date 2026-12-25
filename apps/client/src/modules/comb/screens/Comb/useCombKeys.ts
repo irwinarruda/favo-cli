@@ -22,6 +22,7 @@ export function useCombKeys(props: CombKeys) {
   const openSelectedSeat = useApp((state) => state.openSelectedSeat);
   const signInSelectedSeat = useApp((state) => state.signInSelectedSeat);
   const signOutSelectedSeat = useApp((state) => state.signOutSelectedSeat);
+  const openSelectedMachineShell = useApp((state) => state.openSelectedMachineShell);
   const copySelectedPath = useApp((state) => state.copySelectedPath);
   const repairSelectedMachine = useApp((state) => state.repairSelectedMachine);
   const installSelectedMachine = useApp((state) => state.installSelectedMachine);
@@ -60,6 +61,7 @@ export function useCombKeys(props: CombKeys) {
     else if (key.shift && key.name === 'u') void error.handle(updateAllMachines)();
     else if (key.shift && key.name === 'p') onUpdateProviderClis();
     else if (key.shift && key.name === 'h') void error.handle(hideSelectedSeat)();
+    else if (key.shift && key.name === 's') void error.handle(openSelectedMachineShell)();
     else if (key.shift && key.name === 'tab') moveMachine(-1);
     else if (key.name === 'q') onQuit();
     else if (key.name === 'down' || key.name === 'j') moveRow(1);

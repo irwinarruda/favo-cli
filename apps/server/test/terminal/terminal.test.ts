@@ -3,6 +3,7 @@ import { createAccount } from '@favo/contracts/rpc/accounts/create-account';
 import { Protocol } from '@favo/contracts/rpc/envelope';
 import { listHooks } from '@favo/contracts/rpc/hooks/list-hooks';
 import { addMachine } from '@favo/contracts/rpc/machines/add-machine';
+import { planShell } from '@favo/contracts/rpc/terminal/plan-shell';
 import { planTerminal } from '@favo/contracts/rpc/terminal/plan-terminal';
 import { recordThread } from '@favo/contracts/rpc/threads/record-thread';
 import { EntryKind } from '@favo/domain/sharing/shared-item';
@@ -225,6 +226,43 @@ describe('inside Herdr', () => {
   it('releases nothing after a sign in', async () => {
     const { client } = await serverWithWork({ callerEnv: InHerdr });
     expect((await client.call(planTerminal, { ...launchWork, action: 'login' })).afterExit).toBeUndefined();
+  });
+});
+
+describe('a shell on a machine', () => {
+  it('goes to the target favo already uses', async () => {
+    const { client } = createTestServer();
+    await client.call(addMachine, { target: 'bee@devbox', name: 'dev' });
+    const plan = await client.call(planShell, { machineId: 'dev' });
+    expect([plan.command, ...plan.args]).toEqual(['ssh', '-t', '--', 'bee@devbox']);
+  });
+  it('asks nothing of the machine first, so it opens where favo is missing or not answering', async () => {
+    const { client, ssh } = createTestServer();
+    await client.call(addMachine, { target: 'bee@devbox' });
+    ssh.unreachable.add('bee@devbox');
+    const asked = ssh.commands.length;
+    await expect(client.call(planShell, { machineId: 'devbox' })).resolves.toBeDefined();
+    expect(ssh.commands).toHaveLength(asked);
+  });
+  it('is the same for a Windows machine, which opens its own default shell', async () => {
+    const { client, ssh } = createTestServer();
+    ssh.reply('uname -sm', { code: 1 });
+    ssh.reply('cmd.exe /c ver', { stdout: 'Microsoft Windows [Version 10.0.26200]' });
+    await client.call(addMachine, { target: 'bee@winbox' });
+    const plan = await client.call(planShell, { machineId: 'winbox' });
+    expect(plan.args.at(-1)).toBe('bee@winbox');
+  });
+  it.each([{}, { machineId: 'local' }])('is your own shell on this machine, given %j', async (params) => {
+    const { client } = createTestServer({ callerEnv: { SHELL: '/bin/zsh' } });
+    expect(await client.call(planShell, params)).toEqual({ command: '/bin/zsh', args: [], env: {}, unsetEnv: [] });
+  });
+  it('is the command prompt when favo runs on Windows', async () => {
+    const { client } = createTestServer({ isWindows: true, callerEnv: { SHELL: '/usr/bin/bash' } });
+    expect((await client.call(planShell, {})).command).toBe('cmd.exe');
+  });
+  it('refuses a machine favo does not know', async () => {
+    const { client } = createTestServer();
+    await expect(client.call(planShell, { machineId: 'nope' })).rejects.toMatchObject({ code: 'machineNotFound' });
   });
 });
 

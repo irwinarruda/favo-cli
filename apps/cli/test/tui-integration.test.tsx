@@ -249,6 +249,24 @@ describe('tokens on a real backend', () => {
   });
 });
 
+describe('a shell on a real backend', () => {
+  test('opens on the other machine through the target favo added', async () => {
+    const view = await openFleet();
+    useApp.getState().selectRow('seat:devbox/personal/claude');
+    await view.flush();
+    view.mockInput.pressKey('S');
+    await view.waitFor(() => view.plans.length === 1);
+    expect(view.plans[0]?.command).toBe('ssh');
+    expect(view.plans[0]?.args).toEqual(['-t', '--', 'bee@devbox']);
+  });
+  test('opens your shell on this machine', async () => {
+    const view = await openFleet({ SHELL: '/bin/zsh' });
+    view.mockInput.pressKey('S');
+    await view.waitFor(() => view.plans.length === 1);
+    expect(view.plans[0]).toEqual({ command: '/bin/zsh', args: [], env: {}, unsetEnv: [] });
+  });
+});
+
 describe('the TUI on a real backend', () => {
   test('shows both machines through the contracts', async () => {
     const { captureCharFrame } = await openFleet();
