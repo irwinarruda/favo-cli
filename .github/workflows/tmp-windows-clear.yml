@@ -21,7 +21,7 @@ jobs:
         run: |
           if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) { Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 }
           Start-Service sshd
-          ssh-keygen -q -t ed25519 -N '""' -f $HOME\lab
+          ssh-keygen -q -t ed25519 -N '' -f $HOME\lab
           Get-ChildItem $HOME\lab*
           Copy-Item "$HOME\lab.pub" C:\ProgramData\ssh\administrators_authorized_keys
           icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
@@ -34,11 +34,11 @@ jobs:
           T
           cp /tmp/plan.ts apps/cli/tmp-plan.ts
           CMD="$(bun apps/cli/tmp-plan.ts)"; echo "command: $CMD"
-          chmod 600 ~/lab || true
+          set +e +o pipefail
           try() {
             (sleep 6; printf 'echo before-%s\r' mark; sleep 2; printf 'clear\r'; sleep 2; printf 'echo after-%s\r' mark; sleep 1; printf 'exit\r'; sleep 2) |
               timeout 40 ssh -tt -i ~/lab -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$USERNAME@127.0.0.1" "$@" > out.txt 2> err.txt
-            echo "exit=$?"; cat -v out.txt; echo; tail -3 err.txt
+            echo "exit=$?"; cat -v out.txt; echo; tail -8 err.txt
           }
           echo "######## default cmd, before"; try
           echo "######## default cmd, fixed"; try "$CMD"
