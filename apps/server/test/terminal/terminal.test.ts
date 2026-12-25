@@ -244,13 +244,19 @@ describe('a shell on a machine', () => {
     await expect(client.call(planShell, { machineId: 'devbox' })).resolves.toBeDefined();
     expect(ssh.commands).toHaveLength(asked);
   });
-  it('is the same for a Windows machine, which opens its own default shell', async () => {
+  it('introduces your terminal by a name the other machine knows', async () => {
+    const { client } = createTestServer({ callerEnv: { TERM: 'xterm-ghostty' } });
+    await client.call(addMachine, { target: 'bee@devbox' });
+    expect((await client.call(planShell, { machineId: 'devbox' })).env).toEqual({ TERM: 'xterm-256color' });
+  });
+  it('adds the clear command on a Windows machine', async () => {
     const { client, ssh } = createTestServer();
     ssh.reply('uname -sm', { code: 1 });
     ssh.reply('cmd.exe /c ver', { stdout: 'Microsoft Windows [Version 10.0.26200]' });
     await client.call(addMachine, { target: 'bee@winbox' });
     const plan = await client.call(planShell, { machineId: 'winbox' });
-    expect(plan.args.at(-1)).toBe('bee@winbox');
+    expect(plan.args.slice(0, 3)).toEqual(['-t', '--', 'bee@winbox']);
+    expect(plan.args.at(-1)).toEndWith('cmd.exe /k doskey clear=cls');
   });
   it.each([{}, { machineId: 'local' }])('is your own shell on this machine, given %j', async (params) => {
     const { client } = createTestServer({ callerEnv: { SHELL: '/bin/zsh' } });

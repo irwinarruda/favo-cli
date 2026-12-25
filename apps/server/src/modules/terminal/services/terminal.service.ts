@@ -62,7 +62,7 @@ export class TerminalService {
       return localShellPlan(this.callerEnv, this.paths.isWindows);
     }
     const machine = await this.machines.requireRemote(machineId);
-    return remoteShellPlan(machine.target!);
+    return remoteShellPlan(machine.target!, machine.system, this.callerEnv);
   }
 
   private async assertKeepsThreads(machine: Machine) {

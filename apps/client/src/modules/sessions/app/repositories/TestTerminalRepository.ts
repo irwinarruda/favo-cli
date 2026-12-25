@@ -14,7 +14,7 @@ export class TestTerminalRepository implements ITerminalRepository {
   }
 
   async planShell(machine: Machine) {
-    if (machine.target) return remoteShellPlan(machine.target);
+    if (machine.target) return remoteShellPlan(machine.target, undefined, {});
     return { command: '/bin/zsh', args: [], env: {}, unsetEnv: [] };
   }
 }

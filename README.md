@@ -383,6 +383,8 @@ A machine on an older favo keeps working and shows `older favo` with its version
 
 `S` runs plain `ssh` with the same target, so your `~/.ssh/config`, keys and Tailscale SSH all apply, and ssh can ask you for a password or a passphrase. You land where ssh lands you, not in the folder picked with `d`. When you leave, favo ignores how your last command ended. Only code 255 shows a warning, because ssh uses it when it cannot connect or the connection drops, and then favo checks the machine again.
 
+ssh tells the other machine the name of your terminal, and a name it does not know, such as `xterm-ghostty` or `xterm-kitty`, breaks line editing and `clear` there. For those, `S` says `xterm-256color` instead, or `screen-256color` inside tmux and screen. To send another name, put `SetEnv TERM=...` in your `~/.ssh/config`, which needs OpenSSH 8.7 or newer. On a Windows machine whose default shell is the command prompt, `S` also adds `clear`, which it does not have.
+
 </details>
 
 <details>

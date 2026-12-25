@@ -20,6 +20,10 @@ This skill owns what belongs in `packages/domain` and how it is written. How a u
 
 Shared is a named allowlist in `Providers`. Everything else is private. Adding a credential or a thread to `shared` hands one account's login to every other account, and a domain test fails if you try. A real file where a link belongs is reported, never overwritten.
 
+## The shell of a Windows machine
+
+`remoteShellPlan` cannot ask a Windows machine for its default shell, because `S` must open where nothing answers, so one line has to work in both. cmd reads `set FAVO_SHELL=...` as one variable up to `&`, then runs `cmd.exe /k doskey clear=cls`. PowerShell reads `set FAVO_SHELL=` as an unused variable, starts itself again, and takes everything after `#` as a comment.
+
 ## Themes
 
 A theme is data: `packages/domain/src/themes/built-in-themes.ts` holds the built-ins, and a test keeps each one readable. Only add a theme whose license allows it in this repo. Paid or personal palettes belong in `~/.favo/themes`, never here.

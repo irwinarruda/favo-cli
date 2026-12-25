@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LocalMachineId, type RemoteSystem, remoteBinaryOf } from '#domain/machines/machine';
+import { LocalMachineId, RemoteSystem, remoteBinaryOf } from '#domain/machines/machine';
 import type { ProviderId } from '#domain/providers/provider';
 import { assertDomain, DomainError, DomainErrorCode } from '#domain/shared/domain-error';
 import type { ValueOf } from '#domain/shared/value-of';
@@ -16,6 +16,29 @@ const EncodedArguments = z.array(z.string());
 const Base64UrlPattern = /^[A-Za-z0-9_-]+$/;
 const CmdShim = /\.(?:cmd|bat)$/i;
 const CmdUnsafeCharacter = /["&|<>^%!\r\n]/;
+const PortableTerminalName = 'xterm-256color';
+const PortableMultiplexerName = 'screen-256color';
+const MultiplexerName = /^(?:screen|tmux)\b/;
+const WidelyKnownTerminalNames = new Set([
+  'ansi',
+  'dumb',
+  'linux',
+  'rxvt',
+  'rxvt-unicode',
+  'rxvt-unicode-256color',
+  'screen',
+  PortableMultiplexerName,
+  'tmux',
+  'tmux-256color',
+  'vt100',
+  'vt220',
+  'xterm',
+  'xterm-color',
+  PortableTerminalName,
+]);
+const CmdWithClear = ['/k', 'doskey', 'clear=cls'];
+const ReopenPowerShell = '.(Get-Process -Id $PID).Path';
+const WindowsShellWithClear = `set FAVO_SHELL=;${ReopenPowerShell} #& cmd.exe ${CmdWithClear.join(' ')}`;
 
 export const TerminalAction = {
   launch: 'launch',
@@ -74,15 +97,26 @@ export function remoteTerminalPlan(target: string, system: RemoteSystem | undefi
   return { command: 'ssh', args: ['-t', '--', target, remoteCommand], env: {}, unsetEnv: [] };
 }
 
-export function remoteShellPlan(target: string): TerminalPlan {
-  return { command: 'ssh', args: ['-t', '--', target], env: {}, unsetEnv: [] };
+export function remoteShellPlan(
+  target: string,
+  system: RemoteSystem | undefined,
+  env: Record<string, string | undefined>
+): TerminalPlan {
+  const command = system === RemoteSystem.windows ? [WindowsShellWithClear] : [];
+  return { command: 'ssh', args: ['-t', '--', target, ...command], env: portableTerminal(env.TERM), unsetEnv: [] };
+}
+
+function portableTerminal(name: string | undefined): Record<string, string> {
+  if (!name || WidelyKnownTerminalNames.has(name)) return {};
+  return { TERM: MultiplexerName.test(name) ? PortableMultiplexerName : PortableTerminalName };
 }
 
 export function localShellPlan(env: Record<string, string | undefined>, isWindows: boolean): TerminalPlan {
-  const command = isWindows
-    ? (filledValue(env.ComSpec) ?? filledValue(env.COMSPEC) ?? 'cmd.exe')
-    : (filledValue(env.SHELL) ?? '/bin/sh');
-  return { command, args: [], env: {}, unsetEnv: [] };
+  if (isWindows) {
+    const command = filledValue(env.ComSpec) ?? filledValue(env.COMSPEC) ?? 'cmd.exe';
+    return { command, args: CmdWithClear, env: {}, unsetEnv: [] };
+  }
+  return { command: filledValue(env.SHELL) ?? '/bin/sh', args: [], env: {}, unsetEnv: [] };
 }
 
 function filledValue(value: string | undefined) {
