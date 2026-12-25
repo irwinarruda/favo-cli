@@ -79,8 +79,15 @@ export function remoteShellPlan(target: string): TerminalPlan {
 }
 
 export function localShellPlan(env: Record<string, string | undefined>, isWindows: boolean): TerminalPlan {
-  const command = isWindows ? (env.ComSpec ?? 'cmd.exe') : (env.SHELL ?? '/bin/sh');
+  const command = isWindows
+    ? (filledValue(env.ComSpec) ?? filledValue(env.COMSPEC) ?? 'cmd.exe')
+    : (filledValue(env.SHELL) ?? '/bin/sh');
   return { command, args: [], env: {}, unsetEnv: [] };
+}
+
+function filledValue(value: string | undefined) {
+  const trimmed = value?.trim();
+  return trimmed === '' ? undefined : trimmed;
 }
 
 export function spawnCommandOf(command: string, args: string[]) {

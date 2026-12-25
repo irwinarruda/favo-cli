@@ -40,6 +40,16 @@ describe('shell plans', () => {
     ['the shell you use', { SHELL: '/bin/zsh' }, false, '/bin/zsh'],
     ['sh when none is set', {}, false, '/bin/sh'],
     ['the command prompt on Windows', { ComSpec: 'C:\\Windows\\cmd.exe' }, true, 'C:\\Windows\\cmd.exe'],
+    ['sh when the shell is set but empty', { SHELL: '' }, false, '/bin/sh'],
+    ['sh when the shell is only spaces', { SHELL: '  ' }, false, '/bin/sh'],
+    ['the command prompt Windows names in capitals', { COMSPEC: 'C:\\Windows\\cmd.exe' }, true, 'C:\\Windows\\cmd.exe'],
+    [
+      'the one in capitals when the other is empty',
+      { ComSpec: '', COMSPEC: 'C:\\Windows\\cmd.exe' },
+      true,
+      'C:\\Windows\\cmd.exe',
+    ],
+    ['cmd.exe when Windows names an empty one', { ComSpec: '', COMSPEC: ' ' }, true, 'cmd.exe'],
     ['cmd.exe when Windows names none, not the path Git Bash sets', { SHELL: '/usr/bin/bash' }, true, 'cmd.exe'],
   ])('opens %s on this machine', (_name, env, isWindows, command) => {
     expect(localShellPlan(env, isWindows)).toEqual({ command, args: [], env: {}, unsetEnv: [] });

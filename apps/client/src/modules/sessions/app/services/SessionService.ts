@@ -35,122 +35,151 @@ export type SessionService = {
   repairSelectedMachine(): Promise<void>;
 };
 
-export const createSessionService: ServiceCreator<SessionService> = (set, get) => ({
-  ...compute(get, ({ desktopApps, selectedSeat, selectedMachine }) => {
-    const selectedDesktopApp = selectedSeat && _appOf(desktopApps, selectedSeat);
-    return { selectedDesktopApp, canOpenDesktopApp: !!selectedDesktopApp?.canOpen && !!selectedMachine?.isLocal };
-  }),
-  desktopApps: {},
-  isDesktopAppBusy: false,
-  appLoginWatch: undefined,
-  isTerminalBusy: false,
-  async loadDesktopApps(machineId) {
-    const previousApps = ownValue(get().desktopApps, machineId) ?? [];
-    const desktopApps = await _appsOn(machineId);
-    set((state) => ({ desktopApps: { ...state.desktopApps, [machineId]: desktopApps } }));
-    if (_ownLoginProviders(desktopApps).join() === _ownLoginProviders(previousApps).join()) return;
-    const { accounts, loadAppLogin } = get();
-    const seats = accounts
-      .filter((account) => account.machineId === machineId)
-      .flatMap((account) => account.visibleSeats);
-    await Promise.all(seats.map((seat) => loadAppLogin(seat)));
-  },
-  async loadAppLogin(seat) {
-    const { desktopApps, updateSeat } = get();
-    if (!_hasOwnLogin(desktopApps, seat)) {
-      if (seat.hasAppLogin) updateSeat(seat.key, (current) => current.withAppLogin(undefined));
-      return;
-    }
-    const desktopRepository = container.get('IDesktopRepository');
-    const appLogin = await desktopRepository.getLogin(seat);
-    const hasOwnLogin = _hasOwnLogin(get().desktopApps, seat);
-    updateSeat(seat.key, (current) => current.withAppLogin(hasOwnLogin ? appLogin : undefined));
-  },
-  async watchAppLogin(seat) {
-    const watch = { seatKey: seat.key };
-    set({ appLoginWatch: watch });
-    for (let poll = 0; poll < AppLoginPolls && _isWaiting(get(), watch); poll++) {
-      await _wait(AppLoginPollMs);
-      if (!_isWaiting(get(), watch) || !(await _isRead(get().loadAppLogin, seat))) break;
-    }
-    if (get().appLoginWatch === watch) set({ appLoginWatch: undefined });
-  },
-  async openDesktopApp(seat, canClose = false) {
-    const { accounts, isDesktopAppBusy, refreshSeat, watchAppLogin, showToast } = get();
-    if (isDesktopAppBusy) return undefined;
+export const createSessionService: ServiceCreator<SessionService> = (set, get) => {
+  let latestTerminalRequest = 0;
+
+  async function runInTerminal(planOf: () => Promise<TerminalPlan>) {
+    if (get().isTerminalBusy) return undefined;
+    const request = ++latestTerminalRequest;
+    const plan = await planOf();
+    if (get().isTerminalBusy || request !== latestTerminalRequest) return undefined;
     try {
-      set({ isDesktopAppBusy: true });
-      const desktopRepository = container.get('IDesktopRepository');
-      const { opening, label } = await desktopRepository.open(seat, canClose);
-      if (opening === DesktopOpening.stillOpen) return opening;
-      const account = accounts.find(({ machineId, name }) => machineId === seat.machineId && name === seat.account);
-      showToast(`${label} is opening as ${account?.displayName}.`);
-      await refreshSeat(seat);
-      void watchAppLogin(seat);
-      return opening;
+      set({ isTerminalBusy: true });
+      const terminalGateway = container.get('ITerminalGateway');
+      return await terminalGateway.run(plan);
     } finally {
-      set({ isDesktopAppBusy: false });
+      set({ isTerminalBusy: false });
     }
-  },
-  async openSelectedSeat() {
-    const { selectedSeat, launchSelectedSeat, signInSelectedSeat } = get();
-    if (!selectedSeat) return;
-    if (selectedSeat.isSignedIn) await launchSelectedSeat();
-    else await signInSelectedSeat();
-  },
-  async launchSelectedSeat() {
-    const { selectedSeat, launchDirectories, loadSelectedThreads } = get();
-    if (!selectedSeat) return;
-    const directory = ownValue(launchDirectories, selectedSeat.machineId);
-    await _runSeat(get, set, selectedSeat, { action: TerminalAction.launch, directory });
-    await loadSelectedThreads();
-  },
-  async resumeSeatThread(seat, thread) {
-    const { loadSelectedThreads } = get();
-    const { directory, id } = thread;
-    await _runSeat(get, set, seat, { action: TerminalAction.resume, directory, thread: id });
-    await loadSelectedThreads();
-  },
-  async signInSelectedSeat() {
-    const { selectedSeat } = get();
-    if (selectedSeat) await _runSeat(get, set, selectedSeat, { action: TerminalAction.login });
-  },
-  async signOutSelectedSeat() {
-    const { selectedSeat } = get();
-    if (selectedSeat) await _runSeat(get, set, selectedSeat, { action: TerminalAction.logout });
-  },
-  async openSelectedMachineShell() {
-    const { selectedMachine: machine, refreshMachine, loadSelectedThreads, inspectSelectedSeat, showToast } = get();
-    if (!machine) return;
+  }
+
+  async function runSeat(
+    seat: Seat,
+    { action, directory, thread }: { action: TerminalAction; directory?: string; thread?: string }
+  ) {
     const terminalRepository = container.get('ITerminalRepository');
-    const code = await _runInTerminal(get, set, () => terminalRepository.planShell(machine));
-    if (code === undefined) return;
-    if (!machine.isLocal && code === SshFailureCode) {
-      showToast(`${machine.name}: ssh ended with code 255, usually a failed or dropped connection.`, ToastKind.error);
-    }
-    await refreshMachine(machine.id);
-    await Promise.all([loadSelectedThreads(), inspectSelectedSeat()]);
-  },
-  async copySelectedPath() {
-    const { selectedSeat, updateSeat, showToast } = get();
-    if (!selectedSeat) return;
-    const fleetRepository = container.get('IFleetRepository');
-    const clipboardGateway = container.get('IClipboardGateway');
-    await fleetRepository.provisionSeat(selectedSeat);
-    updateSeat(selectedSeat.key, (seat) => seat.withProvisioned());
-    const isCopied = await clipboardGateway.copy(selectedSeat.path);
-    if (isCopied) showToast(`Copied. Paste it into T3 Code as ${selectedSeat.pathHint}.`);
-    else showToast(`Could not reach the clipboard: ${selectedSeat.path}`, ToastKind.error);
-  },
-  async repairSelectedMachine() {
-    const { selectedMachine, refreshMachine, showToast } = get();
-    if (!selectedMachine?.isOnline) return;
-    const fleetRepository = container.get('IFleetRepository');
-    const linked = await fleetRepository.repairMachine(selectedMachine.id);
-    await refreshMachine(selectedMachine.id);
-    showToast(linked > 0 ? `Mended ${linked} shared links.` : 'Every wall is sound.');
-  },
-});
+    const code = await runInTerminal(() => terminalRepository.plan(seat, action, directory, thread));
+    if (code === undefined) return false;
+    await get().refreshSeat(seat);
+    return true;
+  }
+
+  return {
+    ...compute(get, ({ desktopApps, selectedSeat, selectedMachine }) => {
+      const selectedDesktopApp = selectedSeat && _appOf(desktopApps, selectedSeat);
+      return { selectedDesktopApp, canOpenDesktopApp: !!selectedDesktopApp?.canOpen && !!selectedMachine?.isLocal };
+    }),
+    desktopApps: {},
+    isDesktopAppBusy: false,
+    appLoginWatch: undefined,
+    isTerminalBusy: false,
+    async loadDesktopApps(machineId) {
+      const previousApps = ownValue(get().desktopApps, machineId) ?? [];
+      const desktopApps = await _appsOn(machineId);
+      set((state) => ({ desktopApps: { ...state.desktopApps, [machineId]: desktopApps } }));
+      if (_ownLoginProviders(desktopApps).join() === _ownLoginProviders(previousApps).join()) return;
+      const { accounts, loadAppLogin } = get();
+      const seats = accounts
+        .filter((account) => account.machineId === machineId)
+        .flatMap((account) => account.visibleSeats);
+      await Promise.all(seats.map((seat) => loadAppLogin(seat)));
+    },
+    async loadAppLogin(seat) {
+      const { desktopApps, updateSeat } = get();
+      if (!_hasOwnLogin(desktopApps, seat)) {
+        if (seat.hasAppLogin) updateSeat(seat.key, (current) => current.withAppLogin(undefined));
+        return;
+      }
+      const desktopRepository = container.get('IDesktopRepository');
+      const appLogin = await desktopRepository.getLogin(seat);
+      const hasOwnLogin = _hasOwnLogin(get().desktopApps, seat);
+      updateSeat(seat.key, (current) => current.withAppLogin(hasOwnLogin ? appLogin : undefined));
+    },
+    async watchAppLogin(seat) {
+      const watch = { seatKey: seat.key };
+      set({ appLoginWatch: watch });
+      for (let poll = 0; poll < AppLoginPolls && _isWaiting(get(), watch); poll++) {
+        await _wait(AppLoginPollMs);
+        if (!_isWaiting(get(), watch) || !(await _isRead(get().loadAppLogin, seat))) break;
+      }
+      if (get().appLoginWatch === watch) set({ appLoginWatch: undefined });
+    },
+    async openDesktopApp(seat, canClose = false) {
+      const { accounts, isDesktopAppBusy, refreshSeat, watchAppLogin, showToast } = get();
+      if (isDesktopAppBusy) return undefined;
+      try {
+        set({ isDesktopAppBusy: true });
+        const desktopRepository = container.get('IDesktopRepository');
+        const { opening, label } = await desktopRepository.open(seat, canClose);
+        if (opening === DesktopOpening.stillOpen) return opening;
+        const account = accounts.find(({ machineId, name }) => machineId === seat.machineId && name === seat.account);
+        showToast(`${label} is opening as ${account?.displayName}.`);
+        await refreshSeat(seat);
+        void watchAppLogin(seat);
+        return opening;
+      } finally {
+        set({ isDesktopAppBusy: false });
+      }
+    },
+    async openSelectedSeat() {
+      const { selectedSeat, launchSelectedSeat, signInSelectedSeat } = get();
+      if (!selectedSeat) return;
+      if (selectedSeat.isSignedIn) await launchSelectedSeat();
+      else await signInSelectedSeat();
+    },
+    async launchSelectedSeat() {
+      const { selectedSeat, launchDirectories, loadSelectedThreads } = get();
+      if (!selectedSeat) return;
+      const directory = ownValue(launchDirectories, selectedSeat.machineId);
+      const hasRun = await runSeat(selectedSeat, { action: TerminalAction.launch, directory });
+      if (hasRun) await loadSelectedThreads();
+    },
+    async resumeSeatThread(seat, thread) {
+      const { loadSelectedThreads } = get();
+      const { directory, id } = thread;
+      const hasRun = await runSeat(seat, { action: TerminalAction.resume, directory, thread: id });
+      if (hasRun) await loadSelectedThreads();
+    },
+    async signInSelectedSeat() {
+      const { selectedSeat } = get();
+      if (selectedSeat) await runSeat(selectedSeat, { action: TerminalAction.login });
+    },
+    async signOutSelectedSeat() {
+      const { selectedSeat } = get();
+      if (selectedSeat) await runSeat(selectedSeat, { action: TerminalAction.logout });
+    },
+    async openSelectedMachineShell() {
+      const { selectedMachine: machine, refreshMachine, loadSelectedThreads, inspectSelectedSeat, showToast } = get();
+      if (!machine) return;
+      const terminalRepository = container.get('ITerminalRepository');
+      const code = await runInTerminal(() => terminalRepository.planShell(machine));
+      if (code === undefined) return;
+      if (!machine.isLocal && code === SshFailureCode) {
+        showToast(`${machine.name}: ssh ended with code 255, usually a failed or dropped connection.`, ToastKind.error);
+      }
+      await refreshMachine(machine.id);
+      await Promise.all([loadSelectedThreads(), inspectSelectedSeat()]);
+    },
+    async copySelectedPath() {
+      const { selectedSeat, updateSeat, showToast } = get();
+      if (!selectedSeat) return;
+      const fleetRepository = container.get('IFleetRepository');
+      const clipboardGateway = container.get('IClipboardGateway');
+      await fleetRepository.provisionSeat(selectedSeat);
+      updateSeat(selectedSeat.key, (seat) => seat.withProvisioned());
+      const isCopied = await clipboardGateway.copy(selectedSeat.path);
+      if (isCopied) showToast(`Copied. Paste it into T3 Code as ${selectedSeat.pathHint}.`);
+      else showToast(`Could not reach the clipboard: ${selectedSeat.path}`, ToastKind.error);
+    },
+    async repairSelectedMachine() {
+      const { selectedMachine, refreshMachine, showToast } = get();
+      if (!selectedMachine?.isOnline) return;
+      const fleetRepository = container.get('IFleetRepository');
+      const linked = await fleetRepository.repairMachine(selectedMachine.id);
+      await refreshMachine(selectedMachine.id);
+      showToast(linked > 0 ? `Mended ${linked} shared links.` : 'Every wall is sound.');
+    },
+  };
+};
 
 function _appOf(desktopApps: Record<string, DesktopAppView[]>, seat: Seat) {
   return ownValue(desktopApps, seat.machineId)?.find((app) => app.provider === seat.provider);
@@ -190,31 +219,4 @@ function _hasOwnLogin(desktopApps: Record<string, DesktopAppView[]>, seat: Seat)
 
 function _ownLoginProviders(desktopApps: DesktopAppView[]) {
   return desktopApps.filter((app) => app.login === DesktopLogin.separate).map((app) => app.provider);
-}
-
-async function _runSeat(
-  get: () => AppService,
-  set: (state: Partial<SessionService>) => void,
-  seat: Seat,
-  { action, directory, thread }: { action: TerminalAction; directory?: string; thread?: string }
-) {
-  const terminalRepository = container.get('ITerminalRepository');
-  const code = await _runInTerminal(get, set, () => terminalRepository.plan(seat, action, directory, thread));
-  if (code !== undefined) await get().refreshSeat(seat);
-}
-
-async function _runInTerminal(
-  get: () => AppService,
-  set: (state: Partial<SessionService>) => void,
-  planOf: () => Promise<TerminalPlan>
-) {
-  const plan = await planOf();
-  if (get().isTerminalBusy) return undefined;
-  try {
-    set({ isTerminalBusy: true });
-    const terminalGateway = container.get('ITerminalGateway');
-    return await terminalGateway.run(plan);
-  } finally {
-    set({ isTerminalBusy: false });
-  }
 }

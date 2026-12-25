@@ -16,13 +16,23 @@ export class RendererTerminalGateway implements ITerminalGateway {
   ) {}
 
   async run(plan: TerminalPlan) {
+    let isSuspended = false;
     try {
       await this.renderer.suspend();
+      isSuspended = true;
       return await this.runPlan(plan);
     } finally {
+      if (isSuspended) {
+        this.settleDevice();
+        await this.renderer.resume();
+      }
+    }
+  }
+
+  private settleDevice() {
+    try {
       this.device.write(`${ResetScrollRegion}${ResetTextModes}${ResetInputModes}`);
       this.device.flushInput();
-      await this.renderer.resume();
-    }
+    } catch {}
   }
 }

@@ -8,7 +8,7 @@
 
 ### Fixed
 
-- Keys typed while a provider was closing no longer reach the comb as commands, a second key press no longer starts a second program in the same terminal, and the comb no longer comes back garbled when a program was cut off mid-screen.
+- Keys typed while a provider was closing no longer reach the comb as commands, a second key press no longer starts a second program in the same terminal, a launch that was still waiting for a silent machine no longer takes over the terminal after you started something else, and the comb no longer comes back garbled when a program was cut off mid-screen.
 - When the row you had selected goes away, for example because its machine went offline, the comb stays on that machine instead of jumping to this computer.
 
 ## [0.20.0] - 2026-12-19

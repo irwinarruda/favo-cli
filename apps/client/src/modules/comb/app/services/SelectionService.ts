@@ -7,9 +7,10 @@ import type { CombRow } from '@/modules/comb/app/services/FleetService';
 import { container } from '@/shared/container';
 import type { ServiceCreator } from '@/shared/stores/app';
 
+const RowKeyMachine = /^(?:seat|account|machine):([^/]+)/;
+
 export type SelectionService = {
   selectedRowKey?: string;
-  selectedMachineId?: string;
   selectedRow?: CombRow;
   selectedSeat?: Seat;
   selectedMachine?: Machine;
@@ -24,7 +25,8 @@ export type SelectionService = {
 
 export const createSelectionService: ServiceCreator<SelectionService> = (set, get) => ({
   ...compute(get, (state) => {
-    const { combRows, selectedRowKey, selectedMachineId, machines, accounts } = state;
+    const { combRows, selectedRowKey, machines, accounts } = state;
+    const selectedMachineId = selectedRowKey && _machineIdOf(selectedRowKey);
     const selectedRow =
       combRows.find((row) => row.key === selectedRowKey) ??
       combRows.find((row) => row.machineId === selectedMachineId) ??
@@ -42,11 +44,9 @@ export const createSelectionService: ServiceCreator<SelectionService> = (set, ge
     };
   }),
   selectedRowKey: undefined,
-  selectedMachineId: undefined,
   inspection: undefined,
   selectRow(key) {
-    const row = get().combRows.find((candidate) => candidate.key === key);
-    set({ selectedRowKey: key, selectedMachineId: row?.machineId, inspection: undefined });
+    set({ selectedRowKey: key, inspection: undefined });
   },
   moveRow(delta) {
     const { combRows, selectedRow, selectRow } = get();
@@ -83,3 +83,7 @@ export const createSelectionService: ServiceCreator<SelectionService> = (set, ge
     if (get().selectedSeat?.key === selectedSeat.key) set({ inspection });
   },
 });
+
+function _machineIdOf(rowKey: string) {
+  return RowKeyMachine.exec(rowKey)?.[1];
+}

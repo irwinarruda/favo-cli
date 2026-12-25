@@ -21,7 +21,10 @@ export async function startTui({ transport, runPlan, env }: TuiOptions) {
     clipboardGateway: new SystemClipboardGateway(renderer, env.SSH_CONNECTION !== undefined),
     terminalGateway: new RendererTerminalGateway(renderer, runPlan, {
       write: (text) => process.stdout.write(text),
-      flushInput: () => resolveRenderLib().terminalFlushInput(),
+      flushInput: () => {
+        resolveRenderLib().terminalFlushInput();
+        if (process.stdin.readableLength > 0) process.stdin.read(process.stdin.readableLength);
+      },
     }),
   });
   await useApp.getState().loadThemes();

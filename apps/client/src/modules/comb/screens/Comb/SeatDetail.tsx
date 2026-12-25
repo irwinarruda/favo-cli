@@ -237,7 +237,7 @@ function MachinePanel({ machine }: { machine: Machine }) {
         </text>
       )}
       <text fg={colors.faint} marginTop={1}>
-        Press S to open a shell there.
+        Press S to open a shell {machine.isLocal ? 'here' : 'there'}.
       </text>
     </box>
   );

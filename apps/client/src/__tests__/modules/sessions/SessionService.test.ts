@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, jest, test } from 'bun:test';
+import { afterEach, describe, expect, jest, spyOn, test } from 'bun:test';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
+import type { TerminalPlan } from '@favo/domain/terminal/terminal-plan';
 import { mockDb } from '@/__tests__/db';
 import { getApp } from '@/__tests__/utils/getApp';
 import { container } from '@/shared/container';
@@ -339,20 +340,67 @@ describe('a shell on the selected machine', () => {
   });
   test('opens while a launch still waits for a machine that went silent', async () => {
     const app = await getApp();
-    const repository = container.get('ITerminalRepository');
-    const { promise, resolve } = Promise.withResolvers<{
-      command: string;
-      args: string[];
-      env: Record<string, string>;
-      unsetEnv: string[];
-    }>();
-    repository.plan = () => promise;
+    const { promise, resolve } = Promise.withResolvers<TerminalPlan>();
+    container.get('ITerminalRepository').plan = () => promise;
     app.state.selectRow('seat:devbox/personal/claude');
     const launch = app.state.launchSelectedSeat();
     await app.state.openSelectedMachineShell();
-    expect(mockDb.terminalRuns.map(({ command }) => command)).toEqual(['ssh']);
     resolve({ command: 'claude', args: [], env: {}, unsetEnv: [] });
     await launch;
+    expect(mockDb.terminalRuns.map(({ command }) => command)).toEqual(['ssh']);
+  });
+  test('opens one shell for two quick presses, even when the second is ready only after the first ended', async () => {
+    const app = await getApp();
+    const plans = [Promise.withResolvers<TerminalPlan>(), Promise.withResolvers<TerminalPlan>()];
+    const waiting = plans.map(({ promise }) => promise);
+    container.get('ITerminalRepository').planShell = () => waiting.shift()!;
+    app.state.selectRow(devboxSeat);
+    const presses = [app.state.openSelectedMachineShell(), app.state.openSelectedMachineShell()];
+    for (const [index, { resolve }] of plans.entries()) {
+      resolve({ command: 'ssh', args: [], env: {}, unsetEnv: [] });
+      await presses[index];
+    }
+    expect(waiting).toHaveLength(0);
+    expect(mockDb.terminalRuns).toHaveLength(1);
+  });
+  test('asks for no plan while a program has the terminal', async () => {
+    const app = await getApp();
+    const { promise, resolve } = Promise.withResolvers<number>();
+    container.get('ITerminalGateway').run = () => promise;
+    const repository = container.get('ITerminalRepository');
+    const planShell = spyOn(repository, 'planShell');
+    const plan = spyOn(repository, 'plan');
+    const first = app.state.openSelectedMachineShell();
+    await Bun.sleep(0);
+    expect(app.state.isTerminalBusy).toBe(true);
+    await app.state.openSelectedMachineShell();
+    await app.state.launchSelectedSeat();
+    resolve(0);
+    await first;
+    expect(planShell).toHaveBeenCalledTimes(1);
+    expect(plan).not.toHaveBeenCalled();
+  });
+  test('reads the threads again after a launch or a resume only when the program ran', async () => {
+    const app = await getApp();
+    const seat = app.state.selectedSeat!;
+    await app.state.loadSelectedThreads();
+    const [thread] = app.state.selectedThreads;
+    const getThreads = spyOn(container.get('IThreadRepository'), 'getThreads');
+    const { promise, resolve } = Promise.withResolvers<number>();
+    const gateway = container.get('ITerminalGateway');
+    const run = spyOn(gateway, 'run').mockReturnValueOnce(promise);
+    const first = app.state.signInSelectedSeat();
+    await Bun.sleep(0);
+    expect(app.state.isTerminalBusy).toBe(true);
+    await app.state.launchSelectedSeat();
+    await app.state.resumeSeatThread(seat, thread!);
+    expect(getThreads).not.toHaveBeenCalled();
+    resolve(0);
+    await first;
+    await app.state.launchSelectedSeat();
+    await app.state.resumeSeatThread(seat, thread!);
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(getThreads).toHaveBeenCalledTimes(2);
   });
   test('follows you when you moved on while the machine was checked again', async () => {
     const app = await getApp();
@@ -379,11 +427,15 @@ describe('a shell on the selected machine', () => {
       runs++;
       return promise;
     };
-    const first = app.state.openSelectedMachineShell();
-    await app.state.openSelectedMachineShell();
-    await app.state.openSelectedSeat();
+    const presses = [
+      app.state.openSelectedMachineShell(),
+      app.state.openSelectedMachineShell(),
+      app.state.openSelectedSeat(),
+    ];
+    await Bun.sleep(0);
+    expect(app.state.isTerminalBusy).toBe(true);
     resolve(0);
-    await first;
+    await Promise.all(presses);
     expect(runs).toBe(1);
     expect(app.state.isTerminalBusy).toBe(false);
   });

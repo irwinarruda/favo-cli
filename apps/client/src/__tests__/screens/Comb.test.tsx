@@ -768,6 +768,14 @@ describe('opening a shell on a machine', () => {
     expect(captureCharFrame()).toContain('Press S to open a shell there.');
     expect(captureCharFrame()).toContain('S shell');
   });
+  test('says here for this computer', async () => {
+    const { app, select, captureCharFrame } = await open();
+    mockDb.accounts.local = [];
+    await app.state.refreshMachine('local');
+    await select('machine:local');
+    expect(app.state.selectedRow?.key).toBe('machine:local');
+    expect(captureCharFrame()).toContain('Press S to open a shell here.');
+  });
   test('says why when ssh fails', async () => {
     const { select, press, waitForFrame } = await open();
     await select('machine:studio');
