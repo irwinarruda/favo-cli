@@ -236,6 +236,9 @@ function MachinePanel({ machine }: { machine: Machine }) {
           Press i to {machine.installLabel} favo there.
         </text>
       )}
+      <text fg={colors.faint} marginTop={1}>
+        Press S to open a shell {machine.isLocal ? 'here' : 'there'}.
+      </text>
     </box>
   );
 }

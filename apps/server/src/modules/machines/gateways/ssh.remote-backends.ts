@@ -1,6 +1,6 @@
 import { type RpcRequest, RpcResponse } from '@favo/contracts/rpc/envelope';
 import { isTokenCount } from '@favo/contracts/rpc/usage/read-token-usage';
-import { type Machine, RemoteSystem, remoteBinaryOf } from '@favo/domain/machines/machine';
+import { type Machine, RemoteSystem, remoteBinaryOf, SshFailureCode } from '@favo/domain/machines/machine';
 import { stripControlCharacters, stripControlCharactersDeep } from '@favo/domain/shared/control-characters';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { RemoteBackends } from '@/modules/machines/gateways/remote-backends';
@@ -10,7 +10,6 @@ import type { PipedProcess } from '@/modules/system/gateways/process-runner';
 const RequestTimeoutMs = 45_000;
 const TokenCountTimeoutMs = 15 * 60_000;
 const MissingCommandCode = 127;
-const SshFailureCode = 255;
 
 type Pending = { originalId: number; resolve(response: RpcResponse): void; reject(error: Error): void };
 type Connection = { process: PipedProcess; pending: Map<number, Pending> };

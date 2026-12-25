@@ -5,6 +5,7 @@ import type { ValueOf } from '#domain/shared/value-of';
 
 export const LocalMachineId = 'local';
 export const WindowsAsset = 'favo-windows-x64.exe';
+export const SshFailureCode = 255;
 
 export const RemoteSystem = {
   posix: 'posix',

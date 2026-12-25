@@ -51,6 +51,17 @@ describe('SelectionService', () => {
     await app.state.removeSelectedAccount();
     expect(app.state.selectedSeat?.key).toBe('seat:local/personal/claude');
   });
+  test.each(['seat:devbox/brand-new/claude', 'account:devbox/brand-new', 'machine:devbox'])(
+    'stays on the machine of %s while that row is not there yet',
+    async (key) => {
+      const app = await getApp();
+      app.state.selectRow('seat:local/work/claude');
+      app.state.selectRow(key);
+      expect(app.state.combRows.some((row) => row.key === key)).toBe(false);
+      expect(app.state.selectedRowKey).toBe(key);
+      expect(app.state.selectedMachine?.id).toBe('devbox');
+    }
+  );
   test('inspects the selected seat and forgets it on move', async () => {
     const app = await getApp();
     await app.state.inspectSelectedSeat();

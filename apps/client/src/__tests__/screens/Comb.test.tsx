@@ -741,6 +741,68 @@ describe('adding a machine', () => {
   });
 });
 
+describe('opening a shell on a machine', () => {
+  test('opens with S, which does not sign in', async () => {
+    const { app, select, press, waitFor } = await open();
+    await select('seat:devbox/personal/antigravity');
+    await press('S');
+    await waitFor(() => mockDb.terminalRuns.length === 1);
+    expect(mockDb.terminalRuns[0]?.args.at(-1)).toBe('bee@devbox');
+    expect(app.state.selectedRow?.key).toBe('seat:devbox/personal/antigravity');
+  });
+  test('keeps s for signing in', async () => {
+    const { select, press, waitFor } = await open();
+    await select('seat:devbox/personal/antigravity');
+    await press('s');
+    await waitFor(() => mockDb.terminalRuns.length === 1);
+    expect(mockDb.terminalRuns[0]?.args).toEqual(['login', 'personal']);
+  });
+  test('opens with a click on the key bar', async () => {
+    const { clickOn, waitFor } = await open();
+    await clickOn('S shell');
+    await waitFor(() => mockDb.terminalRuns.length === 1);
+  });
+  test('is offered on a machine that is down', async () => {
+    const { select, captureCharFrame } = await open();
+    await select('machine:studio');
+    expect(captureCharFrame()).toContain('Press S to open a shell there.');
+    expect(captureCharFrame()).toContain('S shell');
+  });
+  test('says here for this computer', async () => {
+    const { app, select, captureCharFrame } = await open();
+    mockDb.accounts.local = [];
+    await app.state.refreshMachine('local');
+    await select('machine:local');
+    expect(app.state.selectedRow?.key).toBe('machine:local');
+    expect(captureCharFrame()).toContain('Press S to open a shell here.');
+  });
+  test('says why when ssh fails', async () => {
+    const { select, press, waitForFrame } = await open();
+    await select('machine:studio');
+    mockDb.terminalExitCode = 255;
+    await press('S');
+    await waitForFrame((frame) =>
+      frame.includes('studio: ssh ended with code 255, usually a failed or dropped connection.')
+    );
+  });
+  test('does nothing behind a dialog', async () => {
+    const { press, waitForFrame } = await open();
+    await press('?');
+    await waitForFrame((frame) => frame.includes('open a shell on the machine'));
+    await press('S');
+    expect(mockDb.terminalRuns).toEqual([]);
+  });
+  test('fits the key bar and the help at 80 by 24', async () => {
+    const { press, captureCharFrame } = await open({ width: 80, height: 24 });
+    expect(captureCharFrame()).toContain('S shell');
+    await press('?');
+    const frame = captureCharFrame();
+    expect(frame).toContain('S           open a shell on the machine');
+    expect(frame).toContain('move between seats');
+    expect(frame).toContain('left, next reset, rest, pace');
+  });
+});
+
 describe('opening a desktop app', () => {
   test('offers it on the key bar only when it exists', async () => {
     const { select, captureCharFrame } = await open();

@@ -4,6 +4,8 @@ import {
   encodeArguments,
   favoArgumentsFor,
   hasProvidersIn,
+  localShellPlan,
+  remoteShellPlan,
   remoteTerminalPlan,
   spawnCommandOf,
   TerminalAction,
@@ -21,6 +23,38 @@ const Hostile = [
   'ölá 🐝',
   '',
 ];
+
+describe('shell plans', () => {
+  it('asks ssh for a real terminal and sends no command, so the login shell of any system starts', () => {
+    expect(remoteShellPlan('bee@devbox')).toEqual({
+      command: 'ssh',
+      args: ['-t', '--', 'bee@devbox'],
+      env: {},
+      unsetEnv: [],
+    });
+  });
+  it('sets no ssh option, so your own config decides and a jump host has time to ask for a password', () => {
+    expect(remoteShellPlan('devbox').args).not.toContain('-o');
+  });
+  it.each([
+    ['the shell you use', { SHELL: '/bin/zsh' }, false, '/bin/zsh'],
+    ['sh when none is set', {}, false, '/bin/sh'],
+    ['the command prompt on Windows', { ComSpec: 'C:\\Windows\\cmd.exe' }, true, 'C:\\Windows\\cmd.exe'],
+    ['sh when the shell is set but empty', { SHELL: '' }, false, '/bin/sh'],
+    ['sh when the shell is only spaces', { SHELL: '  ' }, false, '/bin/sh'],
+    ['the command prompt Windows names in capitals', { COMSPEC: 'C:\\Windows\\cmd.exe' }, true, 'C:\\Windows\\cmd.exe'],
+    [
+      'the one in capitals when the other is empty',
+      { ComSpec: '', COMSPEC: 'C:\\Windows\\cmd.exe' },
+      true,
+      'C:\\Windows\\cmd.exe',
+    ],
+    ['cmd.exe when Windows names an empty one', { ComSpec: '', COMSPEC: ' ' }, true, 'cmd.exe'],
+    ['cmd.exe when Windows names none, not the path Git Bash sets', { SHELL: '/usr/bin/bash' }, true, 'cmd.exe'],
+  ])('opens %s on this machine', (_name, env, isWindows, command) => {
+    expect(localShellPlan(env, isWindows)).toEqual({ command, args: [], env: {}, unsetEnv: [] });
+  });
+});
 
 describe('terminal plans', () => {
   it('resumes on another machine through favo there, which holds the thread', () => {

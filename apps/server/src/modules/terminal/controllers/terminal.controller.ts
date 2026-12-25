@@ -1,3 +1,4 @@
+import { planShell } from '@favo/contracts/rpc/terminal/plan-shell';
 import { planTerminal } from '@favo/contracts/rpc/terminal/plan-terminal';
 import { listProviderUpdates } from '@favo/contracts/rpc/updates/list-provider-updates';
 import { listProviderVersions } from '@favo/contracts/rpc/updates/list-provider-versions';
@@ -17,6 +18,7 @@ export function registerTerminalController(
   providerUpdates: ProviderUpdatesService
 ) {
   router.handle(planTerminal, (params) => terminal.plan(params));
+  router.handle(planShell, (params) => terminal.planShell(params));
   router.handle(planFavoUpdate, () => updates.planFavo());
   router.handle(planUpdate, (params) => updates.planOn(params));
   router.handle(listProviderUpdates, ({ provider }) => providerUpdates.list(provider));

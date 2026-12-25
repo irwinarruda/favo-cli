@@ -74,6 +74,22 @@ export function remoteTerminalPlan(target: string, system: RemoteSystem | undefi
   return { command: 'ssh', args: ['-t', '--', target, remoteCommand], env: {}, unsetEnv: [] };
 }
 
+export function remoteShellPlan(target: string): TerminalPlan {
+  return { command: 'ssh', args: ['-t', '--', target], env: {}, unsetEnv: [] };
+}
+
+export function localShellPlan(env: Record<string, string | undefined>, isWindows: boolean): TerminalPlan {
+  const command = isWindows
+    ? (filledValue(env.ComSpec) ?? filledValue(env.COMSPEC) ?? 'cmd.exe')
+    : (filledValue(env.SHELL) ?? '/bin/sh');
+  return { command, args: [], env: {}, unsetEnv: [] };
+}
+
+function filledValue(value: string | undefined) {
+  const trimmed = value?.trim();
+  return trimmed === '' ? undefined : trimmed;
+}
+
 export function spawnCommandOf(command: string, args: string[]) {
   if (!CmdShim.test(command)) return [command, ...args];
   for (const argument of args) assertSafeForCmd(argument, command);

@@ -79,6 +79,8 @@ favo machine add bee@devbox   # connect, and install favo there
 favo --machine devbox claude work
 ```
 
+Press `S` on any machine for a plain shell there, in the terminal you are already in. Type `exit` and you are back in favo, on the same row. It needs only ssh, so it also works on a machine where favo is not installed or not answering, and on this computer it opens your own shell.
+
 Choosing where a provider starts works remotely too. Here the Mac is browsing the real folders on a Linux box:
 
 <p align="center">
@@ -295,6 +297,7 @@ Providers are `claude`, `codex`, `agy` and `opencode`. Most commands take `--mac
 | `x`                 | delete the selected cell            |
 | `H` / `f`           | hide / show providers               |
 | `m`                 | add a machine                       |
+| `S`                 | open a shell on a machine           |
 | `i`                 | install or update favo on a machine |
 | `U`                 | update favo on every machine        |
 | `P`                 | update provider CLIs on a machine   |
@@ -377,6 +380,8 @@ Add `launchArgs` to `~/.favo/config.json`:
 To install itself, favo downloads the binary for that machine from the GitHub Release of its own version, checks it, and uploads it over ssh, so the other machine only needs ssh and this one needs internet.
 
 A machine on an older favo keeps working and shows `older favo` with its version. Press `i` on it, `U` for every machine, or run `favo update`. Over ssh, Codex signs in with a device code, and Claude gives you a link and asks for the code back. The first ssh connection to a new machine trusts its host key, as ssh's `accept-new` does, and a changed key is refused.
+
+`S` runs plain `ssh` with the same target, so your `~/.ssh/config`, keys and Tailscale SSH all apply, and ssh can ask you for a password or a passphrase. You land where ssh lands you, not in the folder picked with `d`. When you leave, favo ignores how your last command ended. Only code 255 shows a warning, because ssh uses it when it cannot connect or the connection drops, and then favo checks the machine again.
 
 </details>
 

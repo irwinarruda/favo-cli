@@ -19,6 +19,7 @@ export function KeyBar(props: KeyBarProps) {
   const canOpenDesktopApp = useApp((state) => state.canOpenDesktopApp);
   const selectedMachine = useApp((state) => state.selectedMachine);
   const openSelectedSeat = useApp((state) => state.openSelectedSeat);
+  const openSelectedMachineShell = useApp((state) => state.openSelectedMachineShell);
   const canKeepThreads = useApp((state) => state.canKeepThreads);
   const copySelectedPath = useApp((state) => state.copySelectedPath);
   const openAddAccount = useApp((state) => state.openAddAccount);
@@ -60,6 +61,7 @@ export function KeyBar(props: KeyBarProps) {
       {canOpenDesktopApp && !!selectedDesktopApp && (
         <KeyHint keys="p" label={`open ${selectedDesktopApp.label}`} onPress={error.handle(props.onOpenDesktopApp)} />
       )}
+      {!!selectedMachine && <KeyHint keys="S" label="shell" onPress={error.handle(openSelectedMachineShell)} />}
       {!!selectedMachine?.canInstall && (
         <KeyHint keys="i" label={selectedMachine.installLabel} onPress={error.handle(installSelectedMachine)} />
       )}
