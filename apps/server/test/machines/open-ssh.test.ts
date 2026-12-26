@@ -21,8 +21,14 @@ describe('calling ssh', () => {
   });
   it('ends the options before both paths of an upload', async () => {
     const processes = new ScriptedProcessRunner();
-    await new OpenSsh(processes).upload('bee@box', '/assets/favo', '.favo/bin/favo.new');
+    await new OpenSsh(processes).upload('bee@box', '/assets/favo', '.favo/bin/favo.new', true);
     expect(processes.calls[0]?.command).toBe('scp');
     expect(processes.calls[0]?.args.slice(-3)).toEqual(['--', '/assets/favo', 'bee@box:.favo/bin/favo.new']);
+  });
+  it('compresses an upload only when asked', async () => {
+    const processes = new ScriptedProcessRunner();
+    const ssh = new OpenSsh(processes);
+    for (const isCompressed of [true, false]) await ssh.upload('bee@box', '/assets/favo', 'favo.new', isCompressed);
+    expect(processes.calls.map(({ args }) => args.includes('-C'))).toEqual([true, false]);
   });
 });

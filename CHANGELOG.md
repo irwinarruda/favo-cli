@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Updating favo on your other machines is much faster when your upload is slow: macOS and Linux machines away from your network now download the release from GitHub themselves, checked against the hash your computer read, and `favo update` updates every machine at the same time. A machine on your own network still gets one shared download copied over ssh, and so does a machine that cannot download, a Windows machine and a favo you built yourself. Copies that leave your network are now compressed.
+
 ### Fixed
 
 - A shell opened with `S` on another machine no longer garbles what you type, and `clear` works there, when your terminal is one that machine has never heard of, such as Ghostty or Kitty. favo now introduces it as `xterm-256color`, which every machine knows.

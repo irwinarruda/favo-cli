@@ -2,16 +2,25 @@ import { assetNameFor, RemoteSystem, WindowsAsset } from '#domain/machines/machi
 
 const PosixBin = '.favo/bin';
 const WindowsBin = '.favo\\bin';
+const LocalNetworkAddress = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.|fe80:)/i;
+const FetchConnectSeconds = 10;
+const SlowestFetchBytesPerSecond = 160_000;
+const SlowFetchSeconds = 20;
 
 export const ProbeCommands = {
   reachable: 'echo favo',
   posix: 'uname -sm',
+  connection: 'echo $SSH_CONNECTION',
   windows: 'cmd.exe /c ver',
 };
 
 export function detectRemoteSystem(input: { uname: string; ver: string }) {
   if (/Linux|Darwin/.test(input.uname)) return RemoteSystem.posix;
   return /Windows/i.test(input.ver) ? RemoteSystem.windows : RemoteSystem.posix;
+}
+
+export function isOnSameNetwork(sshConnection: string) {
+  return LocalNetworkAddress.test(sshConnection.trim());
 }
 
 export function installPlanFor(system: RemoteSystem, uname: string) {
@@ -35,6 +44,24 @@ export function installPlanFor(system: RemoteSystem, uname: string) {
       `~/${PosixBin}/favo --version`,
     ].join(' && '),
   };
+}
+
+export function fetchCommandFor(release: { url: string; sha256: string }) {
+  const limits = [
+    `--connect-timeout ${FetchConnectSeconds}`,
+    `--speed-limit ${SlowestFetchBytesPerSecond}`,
+    `--speed-time ${SlowFetchSeconds}`,
+  ].join(' ');
+  const steps = [
+    `cd ~/${PosixBin}`,
+    'fetched=favo.fetch.$$',
+    'trap "rm -f $fetched $fetched.gz" EXIT',
+    `curl -fsSL ${limits} -o $fetched.gz ${release.url}`,
+    `echo "${release.sha256}  $fetched.gz" | (sha256sum -c - || shasum -a 256 -c -)`,
+    'gzip -dc $fetched.gz > $fetched',
+    'mv $fetched favo.new',
+  ];
+  return `sh -c '${steps.join(' && ')}'`;
 }
 
 function windowsActivation() {

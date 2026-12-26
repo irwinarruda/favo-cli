@@ -17,6 +17,7 @@ export function favoPathsOf(input: { home: string; favoHome?: string; configHome
     trash: `${root}/trash`,
     assets: `${root}/assets`,
     versionedAssets: `${root}/assets/${FavoVersion}`,
+    releasedAssets: `${root}/assets/${FavoVersion}/released`,
     themes: `${root}/themes`,
     usage: `${root}/usage`,
     tokenUsageFile: `${root}/usage/tokens.json`,

@@ -229,6 +229,23 @@ describe('favo update, across machines', () => {
     expect(server.text()).toContain('broken: Could not reach broken.');
     expect(server.text()).toContain('favo 0.5.0 is running on studio.');
   });
+  it('updates every machine at the same time, and keeps their order for the provider updates', async () => {
+    const server = await updater();
+    await withMachine(server, '0.0.1', 'slow');
+    await withMachine(server, '0.0.1', 'studio');
+    const studioUpload = Promise.withResolvers<void>();
+    server.ssh.beforeUpload = async (target) => {
+      if (target === 'bee@studio') return studioUpload.resolve();
+      await studioUpload.promise;
+      await Bun.sleep(1);
+    };
+    expect(await server.run('update', '--skip-favo', '--providers')).toBe(0);
+    expect(server.lines.filter((line) => line.includes('is running on'))).toEqual([
+      '⬢ favo 0.5.0 is running on studio.',
+      '⬢ favo 0.5.0 is running on slow.',
+    ]);
+    expect(server.plans.map(({ args }) => args[2])).toEqual(['bee@slow', 'bee@studio']);
+  });
   it('reports a machine it could not reach and goes on', async () => {
     const server = await updater();
     await server.client.call(addMachine, { target: 'bee@offline' });

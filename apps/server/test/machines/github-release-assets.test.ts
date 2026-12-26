@@ -209,3 +209,17 @@ describe('refusing a release binary', () => {
     expect(readdirSync(folder)).toEqual([Asset]);
   });
 });
+
+describe('finding a published binary', () => {
+  it('returns where it is and the published hash, without downloading it', async () => {
+    const baseUrl = serve(releaseOf(Packed));
+    const found = await new GithubReleaseAssets(baseUrl).find(Asset, Version);
+    expect(found).toEqual({ url: `${baseUrl}${AssetPath}`, sha256: sha256(Packed) });
+    expect(requests).toEqual([ChecksumsPath]);
+  });
+  it('refuses a version with no release', async () => {
+    await expect(new GithubReleaseAssets(serve({})).find(Asset, Version)).rejects.toMatchObject({
+      code: 'assetMissing',
+    });
+  });
+});

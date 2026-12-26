@@ -209,7 +209,7 @@ favo never reads them. (These are login tokens. The tokens `favo usage --tokens`
 It stays where it is and becomes your `personal` account. Shared items in other accounts are links to it, so editing one edits your original. favo changes it in one case, and only when you ask: `favo hooks install` adds its own hook, leaves yours alone, and `favo hooks uninstall` takes it out again.
 
 **Does favo phone home?**
-There is no telemetry, and favo never checks for updates by itself. Its own network use is two downloads from GitHub. One is its release: on the npm package's first run, and when it installs itself on another machine. The other is LiteLLM's public price table, a plain file fetched at most once a day, and only when you open the Tokens or Cost page or run `favo usage --tokens` or `--cost`. Nothing about you or your usage is sent with it. Reaching your machines goes over your own ssh. `favo update` runs your package manager, and with `--providers` the providers' own update commands, only when you run it. The versions in the comb come from the binaries on each machine, never from the internet.
+There is no telemetry, and favo never checks for updates by itself. Its own network use is two downloads from GitHub. One is its release: on the npm package's first run, and when it installs itself on another machine, which downloads it directly when it is not on your network. The other is LiteLLM's public price table, a plain file fetched at most once a day, and only when you open the Tokens or Cost page or run `favo usage --tokens` or `--cost`. Nothing about you or your usage is sent with it. Reaching your machines goes over your own ssh. `favo update` runs your package manager, and with `--providers` the providers' own update commands, only when you run it. The versions in the comb come from the binaries on each machine, never from the internet.
 
 **Why not a shell alias with `CLAUDE_CONFIG_DIR`?**
 That gives you a second login, and it's how many of us started. The new folder starts empty, though, so you maintain your setup twice, and it stops at one machine and one provider. favo keeps the setup shared and does the same for all four providers, across your computers.
@@ -377,7 +377,7 @@ Add `launchArgs` to `~/.favo/config.json`:
 <details>
 <summary><strong>Other machines</strong></summary>
 
-To install itself, favo downloads the binary for that machine from the GitHub Release of its own version, checks it, and uploads it over ssh, so the other machine only needs ssh and this one needs internet.
+To install itself, favo reads the hash of its own version from the GitHub Release and asks the other machine to download that binary with `curl` and check it against the hash. When that machine is on your own network, runs Windows or cannot download, this computer downloads the binary once, checks it, and uploads it over ssh. So the other machine only needs ssh, and this one needs internet. A favo you built from source is always uploaded.
 
 A machine on an older favo keeps working and shows `older favo` with its version. Press `i` on it, `U` for every machine, or run `favo update`. Over ssh, Codex signs in with a device code, and Claude gives you a link and asks for the code back. The first ssh connection to a new machine trusts its host key, as ssh's `accept-new` does, and a changed key is refused.
 
