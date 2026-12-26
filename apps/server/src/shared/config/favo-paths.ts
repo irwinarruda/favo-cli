@@ -27,5 +27,6 @@ export function favoPathsOf(input: { home: string; favoHome?: string; configHome
     temp: `${root}/tmp`,
     machinesFile: `${root}/machines.json`,
     configFile: `${root}/config.json`,
+    loginPathsFile: `${root}/login-paths.json`,
   };
 }

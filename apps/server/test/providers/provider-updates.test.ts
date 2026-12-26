@@ -99,6 +99,12 @@ describe('what favo shows before updating', () => {
     expect(claude?.otherCopies).toEqual(['/usr/bin/claude']);
     expect(claude?.steps.every(({ command }) => command !== '/usr/bin/claude')).toBe(true);
   });
+  it('looks at a fresh PATH, so it updates the copy the shell finds now', async () => {
+    const server = await serverWith({ claude: CaskClaude }, { refreshedPath: '/new/bin' });
+    server.processes.installIn('/new/bin', 'claude');
+    const [claude] = await server.client.call(listProviderUpdates, {});
+    expect(claude?.installedWith).toBe('own install at /new/bin/claude');
+  });
   it('counts a link to the same install as one copy', async () => {
     const server = await serverWith({ claude: CaskClaude });
     await server.fileSystem.link(CaskClaude, '/usr/bin/claude');

@@ -36,6 +36,12 @@ export class AccountsService {
     return Promise.all(names.map((name) => this.viewOf(name)));
   }
 
+  async resolve(displayName: string) {
+    const shown = await this.config.accountNames();
+    const names = [PersonalAccount, ...(await this.accounts.names())];
+    return names.find((name) => (ownValue(shown, name) ?? name) === displayName) ?? displayName;
+  }
+
   async create(name: string) {
     assertAccountName(name);
     assertDomain(!(await this.isNameTaken(name)), DomainErrorCode.accountExists, `"${name}" already exists.`);
