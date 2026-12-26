@@ -22,6 +22,7 @@ import type { Account } from '@/modules/comb/app/entities/Account';
 import type { Machine } from '@/modules/comb/app/entities/Machine';
 import type { MachineLimits } from '@/modules/usage/app/services/LimitsService';
 import type { MachineTokens } from '@/modules/usage/app/services/TokensService';
+import { accountsKeyOf } from '@/modules/usage/parsers/accountsKey';
 import { container } from '@/shared/container';
 import type { ServiceCreator } from '@/shared/stores/app';
 
@@ -62,7 +63,14 @@ export type UsageService = {
 export const createUsageService: ServiceCreator<UsageService> = (set, get) => ({
   ...computeFrom(
     get,
-    (state) => [state.machines, state.accounts, state.machineLimits, state.machineTokens, state.usageFilter] as const,
+    (state) =>
+      [
+        state.machines,
+        accountsKeyOf(state.accounts),
+        state.machineLimits,
+        state.machineTokens,
+        state.usageFilter,
+      ] as const,
     ({ machines, accounts, machineLimits, machineTokens, usageFilter }) => {
       const usageFilterChoices = _choicesOf(machines, accounts, machineLimits, machineTokens, usageFilter);
       return {

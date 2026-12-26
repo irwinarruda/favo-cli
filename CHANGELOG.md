@@ -5,14 +5,26 @@
 ### Changed
 
 - `favo list` and `favo machine list` show each machine as soon as it and the ones above it have answered, so a machine that is asleep or switched off no longer keeps the screen empty. The order stays the same, and `--json` still prints once at the end.
+- Over SSH, favo no longer runs your whole login shell each time you start a provider: it remembers the `PATH` your shell gave in each folder for up to an hour, privately in `~/.favo`. It asks again when you edit a startup file in your home folder such as `.zshrc` or `.bashrc`, before it says a provider is not installed, and on every `favo update`. A change in another file those load, or in a project's `.nvmrc`, can take up to an hour to be noticed; `favo update` picks it up at once. A startup file that asks you something, such as an `ssh-add` passphrase, can no longer do so while favo reads the `PATH`.
 - For a machine where the connection attempt itself timed out, `favo list --json` and `favo machine list --json` now also say `"hasConnectTimedOut": true`.
 - Every favo command now starts in about half the time on macOS and Linux, and about a third faster on Windows. So do the hooks that run when a provider opens and the favo that answers on your other machines. On macOS and Linux the download is about 4 MB larger, and putting favo on another machine copies about 16 MB more.
+- Counting tokens and cost again is faster, most of all with a long history: favo remembers what each session log held in `~/.favo/usage/token-readings.json` and reads only the logs that changed. The first count after installing or updating favo still reads them all.
+- With the hooks installed, an Antigravity conversation counts as used when you send a message, not at every step of the answer. `favo resume` and the age shown next to a thread follow that, so with two conversations in one folder it opens the one you wrote to last.
+- In Antigravity older than 1.5.22, `favo resume` may now stay on a subagent's conversation until you send your next message, because favo cannot tell the two apart there. Update Antigravity to avoid it.
 
 ### Fixed
 
+- The comb no longer freezes for several seconds while a very large fleet loads, around 400 seats. Each answer now redraws only its own row, so a smaller fleet uses less CPU while it loads too.
+- `favo usage --tokens` and `--cost`, and the Tokens and Cost pages, no longer wait up to 20 seconds on a slow or blocked connection when favo already has prices from the last week. It shows those at once and fetches the new ones in the background. While it has prices to show, a download that failed is not tried again for ten minutes, unless you press `r` on the page.
 - A shell opened with `S` on another machine no longer garbles what you type, and `clear` works there, when your terminal is one that machine has never heard of, such as Ghostty or Kitty. favo now introduces it as `xterm-256color`, which every machine knows.
+- Over SSH, pressing a key while the comb was still opening could suspend favo and drop you back to your shell. It no longer does.
+- A machine whose shell profile starts a program in the background no longer ends in "did not answer" after 45 seconds, and `favo list` typed in an ssh session there no longer hangs. favo now stops waiting shortly after a command ends or reaches its time limit, even when that command left something running. Update favo on each machine that has the problem, because the wait happens there.
 - `clear` now clears the screen in a Windows command prompt opened with `S`.
 - When the connection to another machine drops silently, for example after a Wi-Fi change, the next thing you do there usually reconnects in about 5 seconds instead of freezing for 45, and starting a provider on a machine that never picks up the connection stops with the reason after about 8 seconds instead of over two minutes.
+- Opening the comb no longer leaves a 9 MB file in your temp folder every time. favo now keeps one copy of the library that draws the screen in `~/.favo/native` and uses it again. The copies older versions left behind stay until your system clears its temp folder.
+- With the hooks installed, Antigravity no longer waits for favo before every step of a turn, only before the first, so a turn with ten tool calls waits about a second less. `favo update` refreshes the hook you have; if you update favo another way, run `favo sync` once. Codex will not ask you to trust its hook again.
+- `favo resume` no longer picks a subagent's conversation over your own in Antigravity 1.5.22 or newer.
+- Keys answer right away while favo counts the tokens of a large OpenCode history. Each one took about a fifth of a second until the count ended.
 
 ## [0.21.0] - 2026-12-25
 

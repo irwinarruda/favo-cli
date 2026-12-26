@@ -2,9 +2,12 @@ import { describe, expect, it } from 'bun:test';
 import { tokenLogIndexOf } from '#domain/usage/token-log-files';
 import {
   addTokenEntry,
+  addToTokenReading,
   createTokenLedger,
+  createTokenReading,
   keepTokenRows,
   MachineTokenUsage,
+  type TokenEntry,
   type TokenUsageRow,
   TokenUsageVersion,
   tokenRowsOf,
@@ -131,6 +134,55 @@ describe('rows by hour', () => {
     addTokenEntry(ledger, entry(6, 'a', 'same'));
     addTokenEntry(ledger, entry(6, 'a', 'same'));
     expect(tokenRowsOf(ledger, 'claude')[0]?.output).toBe(12);
+  });
+});
+
+describe('what one log held', () => {
+  const Start = Date.parse('2026-11-10T14:00:00.000Z');
+  const entry = (minute: number, output: number, key?: string, model = 'claude-test-1'): TokenEntry => ({
+    key,
+    at: Start + minute * 60_000,
+    session: 'a',
+    model,
+    input: 10 - output,
+    cacheRead: 2,
+    cacheWrite: 3,
+    output,
+  });
+
+  function readingOf(entries: TokenEntry[]) {
+    const reading = createTokenReading();
+    for (const each of entries) addToTokenReading(reading, { ...each });
+    return reading.entries;
+  }
+
+  function countedWith(entries: TokenEntry[], owners?: Record<string, string>) {
+    const ledger = createTokenLedger('', owners);
+    ledger.source = { account: 'personal', createdAt: 300, log: '/personal/a.jsonl' };
+    addTokenEntry(ledger, entry(30, 5, 'same'));
+    ledger.source = { account: 'work', createdAt: 200, log: '/work/a.jsonl' };
+    for (const each of entries) addTokenEntry(ledger, each);
+    return ledger;
+  }
+
+  it('keeps one entry for a request written several times in a row, with the largest numbers', () => {
+    expect(readingOf([entry(1, 1, 'same'), entry(2, 4, 'same'), entry(2, 3, 'same')])).toEqual([
+      { ...entry(1, 4, 'same'), input: 9 },
+    ]);
+  });
+  it('keeps every entry that has no key, another key, or an earlier time', () => {
+    const entries = [entry(5, 1), entry(5, 1), entry(5, 1, 'a'), entry(5, 1, 'b'), entry(4, 1, 'b')];
+    expect(readingOf(entries)).toEqual(entries);
+  });
+  it.each<[string, TokenEntry[]]>([
+    ['later copies', [entry(1, 1, 'same'), entry(70, 4, 'same', 'claude-test-2'), entry(90, 2, 'same')]],
+    ['earlier copies', [entry(90, 1, 'same'), entry(70, 4, 'same', 'claude-test-2'), entry(1, 2, 'same')]],
+    ['mixed copies', [entry(45, 1, 'same'), entry(80, 7, 'same'), entry(10, 2, 'same'), entry(5, 1), entry(5, 1)]],
+  ])('counts the same as the log itself, with %s', (_name, entries) => {
+    expect(readingOf(entries).length).toBeLessThanOrEqual(entries.length);
+    for (const owners of [undefined, { same: 'personal' }, { same: 'side' }]) {
+      expect(countedWith(readingOf(entries), owners)).toEqual(countedWith(entries, owners));
+    }
   });
 });
 

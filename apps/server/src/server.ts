@@ -1,5 +1,6 @@
 import { FavoVersion } from '@favo/contracts/version';
 import type { ProviderId } from '@favo/domain/providers/provider';
+import { TokenUsageVersion } from '@favo/domain/usage/token-usage';
 import { registerAccountsController } from '@/modules/accounts/controllers/accounts.controller';
 import { AccountRepository } from '@/modules/accounts/repositories/account.repository';
 import { ThreadRepository } from '@/modules/accounts/repositories/thread.repository';
@@ -42,6 +43,7 @@ import { registerUsageController } from '@/modules/usage/controllers/usage.contr
 import type { PriceSource } from '@/modules/usage/gateways/price-source';
 import type { TokenLogs } from '@/modules/usage/gateways/token-logs';
 import { PriceTableRepository } from '@/modules/usage/repositories/price-table.repository';
+import { TokenReadingRepository } from '@/modules/usage/repositories/token-reading.repository';
 import { TokenUsageRepository } from '@/modules/usage/repositories/token-usage.repository';
 import { LimitsService } from '@/modules/usage/services/limits.service';
 import { PricesService } from '@/modules/usage/services/prices.service';
@@ -109,8 +111,14 @@ export function createServer(gateways: ServerGateways, options: ServerOptions) {
     paths
   );
   const limits = new LimitsService(accounts, providers, fileSystem, clock, paths);
-  const tokens = new TokensService(accounts, tokenLogs, new TokenUsageRepository(fileSystem, paths), clock);
-  const prices = new PricesService(priceSource, new PriceTableRepository(fileSystem, paths), clock);
+  const tokens = new TokensService(
+    accounts,
+    tokenLogs,
+    new TokenUsageRepository(fileSystem, paths),
+    new TokenReadingRepository(fileSystem, paths, `${FavoVersion}/${TokenUsageVersion}`),
+    clock
+  );
+  const prices = new PricesService(priceSource, new PriceTableRepository(fileSystem, paths), processes, clock, binary);
   const usageView = new UsageViewService(config);
   const threads = new ThreadsService(
     threadRepository,
@@ -188,6 +196,7 @@ export function createServer(gateways: ServerGateways, options: ServerOptions) {
   router.forwardWith((request) => machines.forward(request));
   return {
     router,
+    paths,
     prepare: () => fileSystem.ensurePrivateDirectory(paths.root),
     close() {
       limits.stop();

@@ -14,7 +14,7 @@ export async function runHook(args: string[], env: Record<string, string | undef
     const [name, second, third] = args;
     const provider = findProvider(name ?? '')?.id;
     if (!provider || !env.FAVO_ACCOUNT) return 0;
-    const server = createProductionServer(env);
+    const server = createProductionServer(env, { isPathResolved: true });
     await server.prepare();
     const client = createRpcClient(server.router);
     if (second === ReportFlag && third) {

@@ -369,6 +369,7 @@ export const mockDb = {
   hiddenProviderFailures: {} as Record<string, Error>,
   hiddenProviderSaveHold: undefined as Promise<void> | undefined,
   seatStatuses: seedSeatStatuses(),
+  seatStatusHold: undefined as Promise<void> | undefined,
   seatLimits: seedSeatLimits(),
   limitFailures: {} as Record<string, Error>,
   limitReads: [] as string[],
@@ -380,6 +381,7 @@ export const mockDb = {
   tokenHold: undefined as Promise<void> | undefined,
   tokenKeepFailure: undefined as Error | undefined,
   priceHold: undefined as Promise<void> | undefined,
+  priceRefresh: undefined as Promise<TokenPrices> | undefined,
   tokenPrices: seedTokenPrices(),
   priceReads: [] as string[],
   usageView: DefaultUsageView as UsageView,
@@ -421,6 +423,7 @@ export const mockDb = {
     this.hiddenProviderFailures = {};
     this.hiddenProviderSaveHold = undefined;
     this.seatStatuses = seedSeatStatuses();
+    this.seatStatusHold = undefined;
     this.seatLimits = seedSeatLimits();
     this.limitFailures = {};
     this.limitReads = [];
@@ -432,6 +435,7 @@ export const mockDb = {
     this.tokenHold = undefined;
     this.tokenKeepFailure = undefined;
     this.priceHold = undefined;
+    this.priceRefresh = undefined;
     this.tokenPrices = seedTokenPrices();
     this.priceReads = [];
     this.usageView = DefaultUsageView;

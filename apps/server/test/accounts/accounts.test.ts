@@ -5,6 +5,7 @@ import { listAccounts } from '@favo/contracts/rpc/accounts/list-accounts';
 import { listHiddenProviders } from '@favo/contracts/rpc/accounts/list-hidden-providers';
 import { removeAccount } from '@favo/contracts/rpc/accounts/remove-account';
 import { renameAccount } from '@favo/contracts/rpc/accounts/rename-account';
+import { resolveAccount } from '@favo/contracts/rpc/accounts/resolve-account';
 import { setHiddenProviders } from '@favo/contracts/rpc/accounts/set-hidden-providers';
 import { addMachine } from '@favo/contracts/rpc/machines/add-machine';
 import { selectTheme } from '@favo/contracts/rpc/themes/select-theme';
@@ -129,6 +130,34 @@ describe('accounts', () => {
     expect(renamed.seats.find((seat) => seat.provider === 'claude')?.path).toBe(`${Home}/.claude`);
     const back = await client.call(renameAccount, { name: 'personal', newName: 'personal' });
     expect(back.displayName).toBe('personal');
+  });
+  it('finds a cell by the name it shows, and leaves any other name as it is', async () => {
+    const { client } = createTestServer();
+    await client.call(createAccount, { name: 'work' });
+    await client.call(renameAccount, { name: 'work', newName: 'side' });
+    await client.call(renameAccount, { name: 'personal', newName: 'bee' });
+    for (const [displayName, account] of [
+      ['side', 'work'],
+      ['work', 'work'],
+      ['bee', 'personal'],
+      ['nobody', 'nobody'],
+    ] as const) {
+      expect(await client.call(resolveAccount, { displayName })).toEqual({ account });
+    }
+  });
+  it('finds a cell without asking which providers are installed', async () => {
+    const { client, shell } = createTestServer({ installed: [] });
+    await client.call(createAccount, { name: 'work' });
+    shell.refreshes = 0;
+    await client.call(resolveAccount, { displayName: 'work' });
+    expect(shell.refreshes).toBe(0);
+  });
+  it('looks at a fresh PATH before it calls a provider missing', async () => {
+    const { client, processes } = createTestServer({ installed: ['claude'], refreshedPath: '/new/bin' });
+    processes.installIn('/new/bin', 'codex');
+    const [personal] = await client.call(listAccounts, {});
+    const installed = personal!.seats.filter(({ isInstalled }) => isInstalled).map(({ provider }) => provider);
+    expect(installed).toEqual(['claude', 'codex']);
   });
   it('forgets the new name when you go back to the original', async () => {
     const { client, fileSystem, paths } = createTestServer();
