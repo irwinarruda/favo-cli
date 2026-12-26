@@ -44,6 +44,10 @@ describe('what a provider tells favo', () => {
   it('ignores a subagent, so it never replaces the real thread', () => {
     expect(threadEventOf({ session_id: 'a', agent_id: 'sub-1' }, '/here')).toBeUndefined();
   });
+  it('ignores an Antigravity subagent, whose root is the conversation it works for', () => {
+    expect(threadEventOf({ conversationId: 'child', rootConversationId: 'conv-1' }, '/here')).toBeUndefined();
+    expect(threadEventOf({ conversationId: 'conv-1', rootConversationId: 'conv-1' }, '/here')?.id).toBe('conv-1');
+  });
   it('refuses an id that could leave the threads folder', () => {
     expect(threadEventOf({ session_id: '../../evil' }, '/here')).toBeUndefined();
     expect(threadEventOf({ session_id: 'a/b' }, '/here')).toBeUndefined();
