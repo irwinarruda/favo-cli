@@ -158,6 +158,13 @@ describe('machine status', () => {
     const status = await mac.client.call(getMachineStatus, { id: 'devbox' });
     expect(status.state).toBe('offline');
     expect(status.message).toContain('devbox');
+    expect(status).not.toHaveProperty('hasConnectTimedOut');
+  });
+  it('says when nothing answered at the machine at all', async () => {
+    const { mac } = await twoMachines();
+    mac.remotes.failure = DomainErrorCode.machineConnectTimedOut;
+    const status = await mac.client.call(getMachineStatus, { id: 'devbox' });
+    expect(status).toMatchObject({ state: 'offline', hasConnectTimedOut: true });
   });
   it('keeps a machine on an older favo online, and says it is behind', async () => {
     const mac = createTestServer();

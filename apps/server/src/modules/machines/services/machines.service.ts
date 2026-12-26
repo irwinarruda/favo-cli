@@ -115,6 +115,9 @@ export class MachinesService {
       if (error.code === DomainErrorCode.machineNeedsInstall) {
         return { state: MachineState.needsInstall, message: error.message };
       }
+      if (error.code === DomainErrorCode.machineConnectTimedOut) {
+        return { state: MachineState.offline, message: error.message, hasConnectTimedOut: true };
+      }
       return { state: MachineState.offline, message: error.message };
     }
   }

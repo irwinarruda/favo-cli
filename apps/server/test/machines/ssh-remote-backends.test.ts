@@ -18,6 +18,10 @@ class ExitingSsh extends Ssh {
     return { code: 0, stdout: '', stderr: '' };
   }
 
+  async stopSharing() {
+    return { code: 0, stdout: '', stderr: '' };
+  }
+
   async upload() {
     return { code: 0, stdout: '', stderr: '' };
   }
@@ -105,6 +109,152 @@ describe('a hostile machine', () => {
     const ssh = new ReplyingSsh((request) => (request.params ? deep : undefined));
     const backends = new SshRemoteBackends(ssh, 20);
     await expect(backends.request(unixBox, ping)).rejects.toMatchObject({ message: 'devbox did not answer.' });
+  });
+});
+
+describe('a connection that went quiet', () => {
+  const Idle = 5;
+  const create = { id: 7, method: 'accounts.create', params: { name: 'work' } };
+  const count = { id: 8, method: 'usage.tokens', params: { isFresh: true } };
+
+  async function droppedAfterOneReply({ isReachable = true } = {}) {
+    const link = { isDropped: false, written: [] as string[] };
+    const ssh: ReplyingSsh = new ReplyingSsh((request) => {
+      link.written.push(`${ssh.opened}:${request.method}`);
+      if (link.isDropped && (ssh.opened === 1 || !isReachable)) return undefined;
+      return JSON.stringify({ id: request.id, ok: true, result: {} });
+    });
+    const backends = new SshRemoteBackends(ssh, 2_000, 2_000, Idle, 20);
+    await backends.request(unixBox, ping);
+    link.written.length = 0;
+    await Bun.sleep(Idle * 2);
+    return { backends, ssh, link };
+  }
+
+  it('is replaced before the next request, which is sent only once', async () => {
+    const { backends, ssh, link } = await droppedAfterOneReply();
+    link.isDropped = true;
+    expect(await backends.request(unixBox, create)).toEqual({ id: 7, ok: true, result: {} });
+    expect(link.written).toEqual(['1:system.ping', '2:accounts.create']);
+    expect({ opened: ssh.opened, killed: ssh.killed }).toEqual({ opened: 2, killed: 1 });
+  });
+  it('takes its shared ssh connection out of use first, or the new one would join the dead one', async () => {
+    const { backends, ssh, link } = await droppedAfterOneReply();
+    link.isDropped = true;
+    const openedWhenStopped: number[] = [];
+    const stopSharing = ssh.stopSharing.bind(ssh);
+    ssh.stopSharing = (target) => {
+      openedWhenStopped.push(ssh.opened);
+      return stopSharing(target);
+    };
+    await backends.request(unixBox, create);
+    expect(ssh.stoppedSharing).toEqual(['bee@devbox']);
+    expect(openedWhenStopped).toEqual([1]);
+  });
+  it('makes a request that arrives during the replacement wait for it too', async () => {
+    const { backends, ssh, link } = await droppedAfterOneReply();
+    link.isDropped = true;
+    const first = backends.request(unixBox, create);
+    while (ssh.stoppedSharing.length === 0) await Bun.sleep(0);
+    const second = backends.request(unixBox, count);
+    expect(ssh.opened).toBe(1);
+    expect(await Promise.all([first, second])).toMatchObject([{ id: 7 }, { id: 8 }]);
+    expect(ssh.opened).toBe(2);
+  });
+  it('is not opened again when favo closes it during the replacement', async () => {
+    const { backends, ssh, link } = await droppedAfterOneReply();
+    link.isDropped = true;
+    const waiting = backends.request(unixBox, create);
+    while (ssh.stoppedSharing.length === 0) await Bun.sleep(0);
+    backends.close(unixBox.id);
+    await expect(waiting).rejects.toMatchObject({ code: 'machineUnreachable' });
+    expect(ssh.opened).toBe(1);
+  });
+  it('is checked once for requests that arrive together, and none of them fails', async () => {
+    const { backends, ssh, link } = await droppedAfterOneReply();
+    link.isDropped = true;
+    const first = backends.request(unixBox, create);
+    await Promise.resolve();
+    const replies = await Promise.all([first, backends.request(unixBox, count), backends.request(unixBox, ping)]);
+    expect(replies.map(({ id, ok }) => ({ id, ok }))).toEqual([
+      { id: 7, ok: true },
+      { id: 8, ok: true },
+      { id: 1, ok: true },
+    ]);
+    expect(link.written).toEqual(['1:system.ping', '2:accounts.create', '2:usage.tokens', '2:system.ping']);
+    expect(ssh.opened).toBe(2);
+  });
+  it('is kept when the machine answers', async () => {
+    const { backends, ssh, link } = await droppedAfterOneReply();
+    await Promise.all([backends.request(unixBox, create), backends.request(unixBox, count)]);
+    expect(link.written).toEqual(['1:system.ping', '1:accounts.create', '1:usage.tokens']);
+    expect({ opened: ssh.opened, killed: ssh.killed }).toEqual({ opened: 1, killed: 0 });
+    expect(ssh.stoppedSharing).toEqual([]);
+  });
+  it('is not checked while the machine is still counting tokens, which would cut the count off', async () => {
+    let isCounting = false;
+    const ssh = new ReplyingSsh((request) => {
+      isCounting ||= request.method === count.method;
+      const isAnswered = !isCounting || request.method === create.method;
+      return isAnswered ? JSON.stringify({ id: request.id, ok: true, result: {} }) : undefined;
+    });
+    const backends = new SshRemoteBackends(ssh, 2_000, 2_000, Idle, 1);
+    await backends.request(unixBox, ping);
+    const counting = backends.request(unixBox, count);
+    await Bun.sleep(Idle * 2);
+    await backends.request(unixBox, create);
+    await Bun.sleep(Idle * 2);
+    expect({ opened: ssh.opened, killed: ssh.killed }).toEqual({ opened: 1, killed: 0 });
+    ssh.exit({ code: 255, stderr: '' });
+    await expect(counting).rejects.toMatchObject({ code: 'machineUnreachable' });
+  });
+  it('is not checked right after a reply, so a burst of requests pays nothing', async () => {
+    const written: string[] = [];
+    const ssh = new ReplyingSsh((request) => {
+      written.push(request.method);
+      return JSON.stringify({ id: request.id, ok: true, result: {} });
+    });
+    const backends = new SshRemoteBackends(ssh);
+    await backends.request(unixBox, create);
+    await backends.request(unixBox, create);
+    expect(written).toEqual(['accounts.create', 'accounts.create']);
+  });
+  it('is not opened again for a request that was waiting when favo closed it', async () => {
+    const { backends, ssh, link } = await droppedAfterOneReply();
+    link.isDropped = true;
+    const waiting = backends.request(unixBox, create);
+    backends.close(unixBox.id);
+    ssh.exit({ code: 143, stderr: '' });
+    await expect(waiting).rejects.toMatchObject({ code: 'machineUnreachable' });
+    expect(ssh.opened).toBe(1);
+  });
+  it('still says the machine is gone when the new connection gets no answer', async () => {
+    const { backends, ssh, link } = await droppedAfterOneReply({ isReachable: false });
+    link.isDropped = true;
+    const waiting = backends.request(unixBox, create);
+    while (ssh.opened < 2) await Bun.sleep(1);
+    ssh.exit({ code: 255, stderr: 'ssh: connect to host devbox port 22: Connection timed out\r\n' });
+    await expect(waiting).rejects.toMatchObject({ code: 'machineConnectTimedOut' });
+  });
+});
+
+describe('a machine that cannot be reached', () => {
+  it.each([
+    'ssh: connect to host devbox port 22: Connection timed out\r\n',
+    'ssh: connect to host fd7a::1 port 2222: Operation timed out\r\n',
+  ])('is told apart when nothing answers there: %j', async (stderr) => {
+    const backends = new SshRemoteBackends(new ExitingSsh(255, stderr));
+    await expect(backends.request(unixBox, ping)).rejects.toMatchObject({ code: 'machineConnectTimedOut' });
+  });
+  it.each([
+    'bee@devbox: Permission denied (publickey,password).\r\n',
+    'Connection timed out during banner exchange\r\nConnection to UNKNOWN port 65535 timed out\r\n',
+    'ssh: connect to host jump port 22: Connection timed out\r\nConnection closed by UNKNOWN port 65535\r\n',
+    'ssh: connect to host devbox port 22: Connection refused\r\n',
+    'Timeout, server devbox not responding.\r\n',
+  ])('is not taken for silent when a password or a jump host may still let you in: %j', async (stderr) => {
+    const backends = new SshRemoteBackends(new ExitingSsh(255, stderr));
+    await expect(backends.request(unixBox, ping)).rejects.toMatchObject({ code: 'machineUnreachable' });
   });
 });
 
