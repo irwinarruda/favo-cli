@@ -5,11 +5,13 @@
 ### Changed
 
 - Updating favo on your other machines is much faster when your upload is slow: macOS and Linux machines away from your network now download the release from GitHub themselves, checked against the hash your computer read, and `favo update` updates every machine at the same time. A machine on your own network still gets one shared download copied over ssh, and so does a machine that cannot download, a Windows machine and a favo you built yourself. Copies that leave your network are now compressed.
+- For a machine where the connection attempt itself timed out, `favo list --json` and `favo machine list --json` now also say `"hasConnectTimedOut": true`.
 
 ### Fixed
 
 - A shell opened with `S` on another machine no longer garbles what you type, and `clear` works there, when your terminal is one that machine has never heard of, such as Ghostty or Kitty. favo now introduces it as `xterm-256color`, which every machine knows.
 - `clear` now clears the screen in a Windows command prompt opened with `S`.
+- When the connection to another machine drops silently, for example after a Wi-Fi change, the next thing you do there usually reconnects in about 5 seconds instead of freezing for 45, and starting a provider on a machine that never picks up the connection stops with the reason after about 8 seconds instead of over two minutes.
 
 ## [0.21.0] - 2026-12-25
 

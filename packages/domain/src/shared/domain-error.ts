@@ -19,6 +19,7 @@ export const DomainErrorCode = {
   machineExists: 'machineExists',
   machineNotFound: 'machineNotFound',
   machineUnreachable: 'machineUnreachable',
+  machineConnectTimedOut: 'machineConnectTimedOut',
   machineNeedsInstall: 'machineNeedsInstall',
   machineOutdated: 'machineOutdated',
   unsupportedPlatform: 'unsupportedPlatform',

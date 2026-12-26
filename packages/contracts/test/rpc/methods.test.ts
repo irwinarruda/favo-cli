@@ -15,6 +15,7 @@ import { listHooks } from '#contracts/rpc/hooks/list-hooks';
 import { refreshHooks } from '#contracts/rpc/hooks/refresh-hooks';
 import { uninstallHooks } from '#contracts/rpc/hooks/uninstall-hooks';
 import { addMachine } from '#contracts/rpc/machines/add-machine';
+import { getMachineStatus } from '#contracts/rpc/machines/get-machine-status';
 import { getSeatStatus } from '#contracts/rpc/seats/get-seat-status';
 import { readLimits } from '#contracts/rpc/seats/read-limits';
 import { ping } from '#contracts/rpc/system/ping';
@@ -128,6 +129,11 @@ describe('method descriptors', () => {
   it('requires a target to add a machine', () => {
     expect(addMachine.params.safeParse({ target: 'bee@devbox' }).success).toBe(true);
     expect(addMachine.params.safeParse({}).success).toBe(false);
+  });
+  it('says when the connection attempt to a machine timed out', () => {
+    const status = { state: 'offline', hasConnectTimedOut: true };
+    expect(getMachineStatus.result.safeParse(status).success).toBe(true);
+    expect(getMachineStatus.result.safeParse({ ...status, hasConnectTimedOut: 'yes' }).success).toBe(false);
   });
   it('plans a shell here for any machine, and takes nothing but the machine', () => {
     expect(planShell.routing).toBe('hub');

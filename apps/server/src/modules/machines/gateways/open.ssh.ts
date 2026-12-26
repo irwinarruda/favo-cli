@@ -2,6 +2,7 @@ import { Ssh } from '@/modules/machines/gateways/ssh';
 import type { ProcessRunner } from '@/modules/system/gateways/process-runner';
 
 const ExecTimeoutMs = 20_000;
+const StopSharingTimeoutMs = 2_000;
 const ConnectionArguments = [
   '-o',
   'BatchMode=yes',
@@ -27,6 +28,11 @@ export class OpenSsh extends Ssh {
 
   open(target: string, command: string) {
     return this.processes.open({ command: 'ssh', args: [...SessionArguments, '--', target, command] });
+  }
+
+  stopSharing(target: string) {
+    const args = ['-O', 'stop', '--', target];
+    return this.processes.run({ command: 'ssh', args, timeoutMs: StopSharingTimeoutMs });
   }
 
   upload(target: string, localPath: string, remotePath: string, isCompressed: boolean) {

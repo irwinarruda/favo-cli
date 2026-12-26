@@ -304,6 +304,26 @@ describe('terminal plans on another machine', () => {
     const encoded = encodeArguments(['resume', 'claude', 'work', 'abc']);
     expect(plan.args).toEqual(['-t', '--', 'bee@devbox', `~/.favo/bin/favo --argv-b64 ${encoded}`]);
   });
+  it.each(['launch', 'resume', 'login', 'logout'] as const)(
+    'stops a %s when nothing answers at the machine, instead of waiting for a second ssh',
+    async (action) => {
+      const { client, remotes } = await serverWithWork();
+      await client.call(addMachine, { target: 'bee@devbox' });
+      remotes.failure = 'machineConnectTimedOut';
+      const plan = client.call(planTerminal, { ...launchWork, action, machineId: 'devbox' });
+      await expect(plan).rejects.toMatchObject({
+        code: 'machineConnectTimedOut',
+        message: 'devbox: scripted failure',
+      });
+    }
+  );
+  it('still tries a machine that turned favo away, because ssh can ask you for a password', async () => {
+    const { client, remotes } = await serverWithWork();
+    await client.call(addMachine, { target: 'bee@devbox' });
+    remotes.failure = 'machineUnreachable';
+    const plan = await client.call(planTerminal, { ...launchWork, machineId: 'devbox' });
+    expect(plan.args.slice(0, 3)).toEqual(['-t', '--', 'bee@devbox']);
+  });
   it('uses the provider command name, which is what favo accepts', async () => {
     const { client } = await serverWithWork();
     await client.call(addMachine, { target: 'bee@devbox' });

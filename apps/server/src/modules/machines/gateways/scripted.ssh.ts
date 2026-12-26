@@ -23,6 +23,10 @@ export class ScriptedSsh extends Ssh {
     throw new Error('ScriptedSsh does not open pipes; use LoopbackRemoteBackends.');
   }
 
+  async stopSharing() {
+    return { code: 0, stdout: '', stderr: '' };
+  }
+
   async upload(target: string, localPath: string, remotePath: string, isCompressed: boolean) {
     await this.beforeUpload?.(target);
     this.uploads.push({ target, localPath, remotePath, isCompressed });
