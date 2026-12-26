@@ -1,5 +1,6 @@
 import { FavoVersion } from '@favo/contracts/version';
 import type { ProviderId } from '@favo/domain/providers/provider';
+import { TokenUsageVersion } from '@favo/domain/usage/token-usage';
 import { registerAccountsController } from '@/modules/accounts/controllers/accounts.controller';
 import { AccountRepository } from '@/modules/accounts/repositories/account.repository';
 import { ThreadRepository } from '@/modules/accounts/repositories/thread.repository';
@@ -114,7 +115,7 @@ export function createServer(gateways: ServerGateways, options: ServerOptions) {
     accounts,
     tokenLogs,
     new TokenUsageRepository(fileSystem, paths),
-    new TokenReadingRepository(fileSystem, paths, FavoVersion),
+    new TokenReadingRepository(fileSystem, paths, `${FavoVersion}/${TokenUsageVersion}`),
     clock
   );
   const prices = new PricesService(priceSource, new PriceTableRepository(fileSystem, paths), clock);

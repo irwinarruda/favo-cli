@@ -130,7 +130,7 @@ export class DiskTokenLogs extends TokenLogs {
   private async fileOf(path: string, realPath: string, info: Stats) {
     const pending = path.endsWith(DatabaseSuffix) ? await stat(`${realPath}-wal`).catch(() => undefined) : undefined;
     const isPending = pending !== undefined && pending.size > 0;
-    const isOpenOnWindows = isPending && this.platform === WindowsPlatform;
+    const hasWaitingWritesOnWindows = isPending && this.platform === WindowsPlatform;
     const parts = isPending ? [info, pending] : [info];
     const changedAt = Math.max(...parts.flatMap(({ mtimeMs, ctimeMs }) => [mtimeMs, ctimeMs]));
     const stamp = parts.map(({ dev, ino, size, mtimeMs, ctimeMs }) => [dev, ino, size, mtimeMs, ctimeMs].join(':'));
@@ -138,7 +138,7 @@ export class DiskTokenLogs extends TokenLogs {
       path,
       realPath,
       createdAt: info.birthtimeMs > 0 ? info.birthtimeMs : undefined,
-      stamp: isOpenOnWindows || Date.now() - changedAt < this.settledAfterMs ? undefined : stamp.join('|'),
+      stamp: hasWaitingWritesOnWindows || Date.now() - changedAt < this.settledAfterMs ? undefined : stamp.join('|'),
     };
   }
 

@@ -6,6 +6,7 @@ import { keepTokenUsage } from '@favo/contracts/rpc/usage/keep-token-usage';
 import { readKeptTokenUsage } from '@favo/contracts/rpc/usage/read-kept-token-usage';
 import { readTokenUsage } from '@favo/contracts/rpc/usage/read-token-usage';
 import { DomainErrorCode } from '@favo/domain/shared/domain-error';
+import { TokenUsageVersion } from '@favo/domain/usage/token-usage';
 import { createTestServer, Home } from '#test/support/test-server';
 import { RpcRouter } from '@/shared/rpc/rpc-router';
 
@@ -589,6 +590,7 @@ describe('a log that did not change', () => {
     ['is not JSON', (text) => `x${text}`],
     ['is JSON of another shape', () => '{"version":1}'],
     ['was written by another favo', (text) => text.replace(/"version":"[^"]+"/, '"version":"0.0.1"')],
+    ['was counted by other rules', (text) => text.replace(`/${TokenUsageVersion}"`, '/0"')],
     ['lost its last logs', (text) => text.split('\n').slice(0, 3).join('\n')],
     ['holds entries of another shape', (text) => text.replaceAll('"at":', '"when":')],
     ['has a number changed', (text) => text.replace('"output":60', '"output":90')],

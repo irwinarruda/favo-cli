@@ -274,7 +274,7 @@ describe('token logs on disk', () => {
     expect(new Set([onItsOwn, waiting, more]).size).toBe(3);
     expect(onItsOwn).toBeString();
   });
-  it('gives no stamp on Windows to a database that is still open, since its times may lag behind', async () => {
+  it('gives no stamp on Windows to a database with writes still waiting, since its times may lag behind', async () => {
     const { logs } = onDisk(undefined, undefined, undefined, undefined, 'win32');
     const path = `${realRoot}/lagging/own.db`;
     mkdirSync(dirname(path), { recursive: true });
