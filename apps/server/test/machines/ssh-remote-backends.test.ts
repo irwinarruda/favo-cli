@@ -32,6 +32,7 @@ class ExitingSsh extends Ssh {
       write() {},
       onLine() {},
       exited: Promise.resolve({ code: this.code, stderr: this.stderr }),
+      end() {},
       kill() {},
     };
   }
@@ -136,7 +137,21 @@ describe('a connection that went quiet', () => {
     link.isDropped = true;
     expect(await backends.request(unixBox, create)).toEqual({ id: 7, ok: true, result: {} });
     expect(link.written).toEqual(['1:system.ping', '2:accounts.create']);
-    expect({ opened: ssh.opened, killed: ssh.killed }).toEqual({ opened: 2, killed: 1 });
+    expect(ssh.opened).toBe(2);
+  });
+  it('is ended, not killed, once it stops being shared, because other sessions may still run on it', async () => {
+    const { backends, ssh, link } = await droppedAfterOneReply();
+    link.isDropped = true;
+    await backends.request(unixBox, create);
+    ssh.exit({ code: 255, stderr: '' });
+    expect({ ended: ssh.ended, killed: ssh.killed }).toEqual({ ended: 1, killed: 0 });
+  });
+  it('is killed when ssh was not sharing it, because nothing else runs on it', async () => {
+    const { backends, ssh, link } = await droppedAfterOneReply();
+    link.isDropped = true;
+    ssh.stopSharingCode = 255;
+    expect(await backends.request(unixBox, create)).toMatchObject({ id: 7, ok: true });
+    expect({ opened: ssh.opened, ended: ssh.ended, killed: ssh.killed }).toEqual({ opened: 2, ended: 0, killed: 1 });
   });
   it('takes its shared ssh connection out of use first, or the new one would join the dead one', async () => {
     const { backends, ssh, link } = await droppedAfterOneReply();
@@ -190,6 +205,20 @@ describe('a connection that went quiet', () => {
     expect(link.written).toEqual(['1:system.ping', '1:accounts.create', '1:usage.tokens']);
     expect({ opened: ssh.opened, killed: ssh.killed }).toEqual({ opened: 1, killed: 0 });
     expect(ssh.stoppedSharing).toEqual([]);
+  });
+  it('is checked and answered in one trip when the request is itself a ping', async () => {
+    const { backends, link } = await droppedAfterOneReply();
+    const again = { ...ping, id: 9 };
+    expect(await backends.request(unixBox, again)).toEqual({ id: 9, ok: true, result: {} });
+    expect(link.written).toEqual(['1:system.ping']);
+  });
+  it('is not opened again when favo closes it as the answer to the check arrives', async () => {
+    const { backends, ssh, link } = await droppedAfterOneReply();
+    const waiting = backends.request(unixBox, create);
+    backends.close(unixBox.id);
+    await expect(waiting).rejects.toMatchObject({ code: 'machineUnreachable' });
+    expect(ssh.opened).toBe(1);
+    expect(link.written).toEqual(['1:system.ping']);
   });
   it('is not checked while the machine is still counting tokens, which would cut the count off', async () => {
     let isCounting = false;

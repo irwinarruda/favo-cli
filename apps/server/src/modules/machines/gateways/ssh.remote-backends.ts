@@ -20,7 +20,7 @@ type Connection = {
   process: PipedProcess;
   pending: Map<number, Pending>;
   heardAt?: number;
-  probe?: Promise<void>;
+  probe?: Promise<RpcResponse | undefined>;
   isClosed?: boolean;
 };
 
@@ -40,7 +40,8 @@ export class SshRemoteBackends extends RemoteBackends {
 
   async request(machine: Machine, request: RpcRequest) {
     const probe = this.probeIdleConnection(machine);
-    if (probe) await probe;
+    const pong = probe && (await probe);
+    if (pong && request.method === ping.name) return { ...pong, id: request.id };
     const timeoutMs = isTokenCount(request) ? this.tokenCountTimeoutMs : this.requestTimeoutMs;
     return this.send(machine, this.connectionOf(machine), request, timeoutMs);
   }
@@ -64,13 +65,19 @@ export class SshRemoteBackends extends RemoteBackends {
     if (!isIdle || connection.pending.size > 0) return undefined;
     const request = { id: 0, method: ping.name, params: {} };
     connection.probe = this.send(machine, connection, request, this.probeTimeoutMs).then(
-      () => {
+      (pong) => {
         connection.probe = undefined;
+        if (!connection.isClosed) return pong;
+        throw new DomainError(DomainErrorCode.machineUnreachable, `${machine.name}: the connection closed`);
       },
       async (error) => {
-        if (!connection.isClosed) await this.ssh.stopSharing(machine.target!);
         if (connection.isClosed) throw error;
+        const { code } = await this.ssh.stopSharing(machine.target!);
+        if (connection.isClosed) throw error;
+        if (code === 0) connection.process.end();
+        else connection.process.kill();
         this.connections.delete(machine.id);
+        return undefined;
       }
     );
     return connection.probe;
@@ -114,8 +121,10 @@ export class SshRemoteBackends extends RemoteBackends {
 
   private failConnection(machine: Machine, connection: Connection, error: DomainError) {
     const isBeingReplaced = connection.probe !== undefined;
-    if (!isBeingReplaced && this.connections.get(machine.id) === connection) this.connections.delete(machine.id);
-    connection.process.kill();
+    if (!isBeingReplaced) {
+      if (this.connections.get(machine.id) === connection) this.connections.delete(machine.id);
+      connection.process.kill();
+    }
     for (const pending of connection.pending.values()) pending.reject(error);
     connection.pending.clear();
   }

@@ -6,7 +6,9 @@ type Reply = (request: RpcRequest) => string | undefined;
 
 export class ReplyingSsh extends Ssh {
   opened = 0;
+  ended = 0;
   killed = 0;
+  stopSharingCode = 0;
   readonly stoppedSharing: string[] = [];
   private finish: (exit: Exit) => void = () => {};
 
@@ -21,7 +23,7 @@ export class ReplyingSsh extends Ssh {
   async stopSharing(target: string) {
     this.stoppedSharing.push(target);
     await Bun.sleep(1);
-    return { code: 0, stdout: '', stderr: '' };
+    return { code: this.stopSharingCode, stdout: '', stderr: '' };
   }
 
   async upload() {
@@ -50,6 +52,9 @@ export class ReplyingSsh extends Ssh {
         listeners.push(listener);
       },
       exited,
+      end: () => {
+        this.ended++;
+      },
       kill: () => {
         this.killed++;
       },
