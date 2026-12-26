@@ -164,11 +164,11 @@ describe('favo update, on this computer', () => {
     expect(server.text()).toContain('stays on');
     expect(commandsOf(server.plans)).not.toContain(`${Brew} upgrade --formula favo-cli`);
   });
-  it('goes on with what it can when no package manager holds favo', async () => {
-    const server = await updater({}, { binary: `${Home}/.favo/bin/favo` });
+  it('goes on with what it can when nothing it knows put favo here', async () => {
+    const server = await updater({}, { binary: undefined });
     expect(await server.run('update')).toBe(0);
     expect(server.plans).toEqual([]);
-    expect(server.text()).toContain('did not come from Homebrew or npm');
+    expect(server.text()).toContain('did not come from Homebrew, npm or the install script');
   });
   it('never installs hooks where there are none', async () => {
     const server = await updater({}, { installed: ['claude'] });
@@ -197,6 +197,51 @@ describe('favo update, on this computer', () => {
     expect(server.holds).toEqual([]);
     await server.run('update', '--skip-favo', '--machine', 'local', '--hold');
     expect(server.holds).toEqual(['held']);
+  });
+});
+
+describe('favo update, for a standalone favo', () => {
+  const Standalone = `${Home}/.favo/bin/favo`;
+
+  async function standaloneUpdater(latest: string, options?: Options) {
+    const server = await updater(options, { binary: Standalone });
+    await server.fileSystem.writePrivateText(Standalone, 'the running favo');
+    server.releaseAssets.latest = latest;
+    server.processes.reply(`${Standalone}.new --version`, { stdout: latest });
+    return server;
+  }
+
+  it('replaces itself, then hands everything else to the new binary', async () => {
+    const server = await standaloneUpdater('99.0.0');
+    expect(await server.run('update', '--providers')).toBe(0);
+    expect(await server.fileSystem.readText(Standalone)).toContain('99.0.0');
+    expect(commandsOf(server.plans)).toEqual([`${Standalone} update --skip-favo`]);
+    expect(server.lines).toEqual([
+      `favo ${FavoVersion}, standalone install at ${Standalone}`,
+      'Looking for a newer favo...',
+      `⬢ favo ${FavoVersion} → 99.0.0`,
+    ]);
+  });
+  it('goes on to the other machines by itself when it is already the newest', async () => {
+    const server = await standaloneUpdater(FavoVersion);
+    await withMachine(server, '0.0.1');
+    expect(await server.run('update')).toBe(0);
+    expect(server.plans).toEqual([]);
+    expect(server.text()).toContain(`There is no favo newer than ${FavoVersion}.`);
+    expect(server.text()).toContain('is running on devbox.');
+  });
+  it('touches nothing else when it could not replace itself, and says why', async () => {
+    const server = await standaloneUpdater('99.0.0');
+    await withMachine(server, '0.0.1');
+    server.releaseAssets.downloadFailure = 'favo-darwin-arm64.gz (favo 99.0.0) failed its checksum.';
+    expect(await server.run('update')).toBe(1);
+    expect(server.plans).toEqual([]);
+    expect(server.ssh.uploads).toEqual([]);
+    expect(server.lines.slice(-2)).toEqual([
+      'favo-darwin-arm64.gz (favo 99.0.0) failed its checksum.',
+      'favo did not update here, so nothing else was touched.',
+    ]);
+    expect(await server.fileSystem.readText(Standalone)).toBe('the running favo');
   });
 });
 

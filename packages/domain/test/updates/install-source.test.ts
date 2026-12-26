@@ -5,6 +5,7 @@ import {
   InstallMethod,
   installLabelOf,
   installSourceOf,
+  isStandaloneFavo,
   shimTargetOf,
   upgradeArgumentsOf,
   upgradeEnvironmentOf,
@@ -82,6 +83,24 @@ describe('how something was installed', () => {
   it('does not mistake a one-off or a project install for a global one', () => {
     expect(installSourceOf('/home/bee/.npm/_npx/a1b2/node_modules/favo-cli/bin/favo.mjs')).toBeUndefined();
     expect(installSourceOf('/home/bee/code/hive/node_modules/favo-cli/bin/favo.mjs')).toBeUndefined();
+  });
+});
+
+describe('a favo no package manager holds', () => {
+  it('is standalone wherever the install script or another machine put it', () => {
+    expect(isStandaloneFavo('/Users/bee/.favo/bin/favo')).toBe(true);
+    expect(isStandaloneFavo('/home/bee/tools/favo')).toBe(true);
+    expect(isStandaloneFavo('C:\\Users\\bee\\.favo\\bin\\favo.exe')).toBe(true);
+  });
+  it('is never one Homebrew or a node package manager holds', () => {
+    expect(isStandaloneFavo('/opt/homebrew/Cellar/favo-cli/0.4.0/bin/favo')).toBe(false);
+    expect(isStandaloneFavo('/home/linuxbrew/.linuxbrew/Cellar/favo-cli/0.4.0/bin/favo')).toBe(false);
+    expect(isStandaloneFavo('/usr/local/lib/node_modules/favo-cli/bin/favo')).toBe(false);
+    expect(isStandaloneFavo('C:\\Users\\bee\\AppData\\Roaming\\npm\\node_modules\\favo-cli\\favo.exe')).toBe(false);
+  });
+  it('is not a build named after its platform', () => {
+    expect(isStandaloneFavo('/code/favo/dist/favo-linux-x64')).toBe(false);
+    expect(isStandaloneFavo('/home/bee/.favo/bin/favo.new')).toBe(false);
   });
 });
 

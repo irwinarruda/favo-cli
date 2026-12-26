@@ -210,6 +210,32 @@ describe('refusing a release binary', () => {
   });
 });
 
+describe('finding the newest release', () => {
+  function latestAt(status: number, location?: string) {
+    const headers = location ? { location } : undefined;
+    return `${serve({ '/releases/latest': () => new Response(undefined, { status, headers }) })}/releases/download`;
+  }
+
+  it('reads the version from where GitHub sends the latest page', async () => {
+    const baseUrl = latestAt(302, 'https://github.com/irwinarruda/favo-cli/releases/tag/v1.10.0');
+    expect(await new GithubReleaseAssets(baseUrl).latestVersion()).toBe('1.10.0');
+    expect(await new GithubReleaseAssets(`${baseUrl}/`).latestVersion()).toBe('1.10.0');
+  });
+  it('refuses an answer that names no version', async () => {
+    for (const baseUrl of [latestAt(302, 'https://github.com/irwinarruda/favo-cli/releases'), latestAt(503)]) {
+      const failure = await new GithubReleaseAssets(baseUrl).latestVersion().catch((error) => error);
+      expect(failure).toMatchObject({ code: 'assetMissing' });
+      expect(failure.message).toStartWith('Could not find the newest favo: ');
+      await server?.stop(true);
+    }
+  });
+  it('says so when it cannot reach the server', async () => {
+    const assets = new GithubReleaseAssets(latestAt(302));
+    await server?.stop(true);
+    await expect(assets.latestVersion()).rejects.toMatchObject({ code: 'assetMissing' });
+  });
+});
+
 describe('finding a published binary', () => {
   it('returns where it is and the published hash, without downloading it', async () => {
     const baseUrl = serve(releaseOf(Packed));

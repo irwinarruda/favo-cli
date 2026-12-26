@@ -89,6 +89,18 @@ export class NodeFileSystem extends FileSystem {
     await rename(from, to);
   }
 
+  async replaceProgram(from: string, to: string) {
+    try {
+      if (this.platform === WindowsPlatform) await this.replaceRunningProgram(from, to);
+      else await rename(from, to);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new DomainError(DomainErrorCode.updateFailed, `Could not replace ${to}: ${reason}`);
+    } finally {
+      await unlink(from).catch(() => {});
+    }
+  }
+
   async readText(path: string) {
     return readFile(path, 'utf8').catch(() => undefined);
   }
@@ -128,6 +140,20 @@ export class NodeFileSystem extends FileSystem {
       throw new DomainError(DomainErrorCode.invalidConfig, `Could not write ${path}: ${reason}`);
     } finally {
       await unlink(temporary).catch(() => {});
+    }
+  }
+
+  private async replaceRunningProgram(from: string, to: string) {
+    const oldPrefix = `${basename(to)}.old`;
+    const leftovers = (await this.list(dirname(to))).filter((name) => name.startsWith(oldPrefix));
+    for (const name of leftovers) await unlink(`${dirname(to)}/${name}`).catch(() => {});
+    const aside = `${dirname(to)}/${oldPrefix}.${crypto.randomUUID()}`;
+    await renameOver(to, aside);
+    try {
+      await renameOver(from, to);
+    } catch (error) {
+      await renameOver(aside, to);
+      throw error;
     }
   }
 

@@ -33,6 +33,7 @@ export const DomainErrorCode = {
   unsafeArgument: 'unsafeArgument',
   unknownMethod: 'unknownMethod',
   updateNotStarted: 'updateNotStarted',
+  updateFailed: 'updateFailed',
   logUnreadable: 'logUnreadable',
   pricesUnavailable: 'pricesUnavailable',
   internal: 'internal',

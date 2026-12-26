@@ -186,9 +186,11 @@ export function createServer(gateways: ServerGateways, options: ServerOptions) {
   const updates = new UpdateService(
     providerUpdates,
     machines,
+    releaseAssets,
     processes,
     fileSystem,
     paths,
+    host,
     callerEnv,
     FavoVersion,
     binary

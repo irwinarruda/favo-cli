@@ -7,6 +7,7 @@ import { listProviderVersions } from '@favo/contracts/rpc/updates/list-provider-
 import { planFavoUpdate } from '@favo/contracts/rpc/updates/plan-favo-update';
 import { planUpdate } from '@favo/contracts/rpc/updates/plan-update';
 import { recordProviderUpdate } from '@favo/contracts/rpc/updates/record-provider-update';
+import { replaceFavo } from '@favo/contracts/rpc/updates/replace-favo';
 import type { ProviderUpdateView } from '@favo/contracts/rpc/views';
 import { FavoVersion } from '@favo/contracts/version';
 import { LocalMachineId, type Machine, MachineState } from '@favo/domain/machines/machine';
@@ -68,9 +69,9 @@ function stopped({ print }: CommandContext) {
 
 async function updateFavoHere(context: CommandContext, restartArguments: string[]) {
   const { client, print, runPlan } = context;
-  const { version, installedWith, heldBack, upgrade, restart } = await client.call(planFavoUpdate, {});
+  const { version, installedWith, heldBack, isStandalone, upgrade, restart } = await client.call(planFavoUpdate, {});
   if (!installedWith) {
-    print(`favo ${version} did not come from Homebrew or npm, so it stays as it is here.`);
+    print(`favo ${version} did not come from Homebrew, npm or the install script, so it stays as it is here.`);
     return undefined;
   }
   print(`favo ${version}, ${installedWith}`);
@@ -78,12 +79,30 @@ async function updateFavoHere(context: CommandContext, restartArguments: string[
     print(`favo stays on ${version}: ${heldBack}.`);
     return undefined;
   }
-  const code = upgrade ? await runPlan(upgrade) : 1;
-  if (code !== 0 || !restart) {
+  const installed = isStandalone ? await replaceStandalone(context, version) : undefined;
+  if (installed === version) {
+    print(`There is no favo newer than ${version}.`);
+    return undefined;
+  }
+  const isUpdated = installed !== undefined || (upgrade !== undefined && (await runPlan(upgrade)) === 0);
+  if (!isUpdated || !restart) {
     print('favo did not update here, so nothing else was touched.');
     return 1;
   }
   return runPlan({ ...restart, args: [...restart.args, ...restartArguments] });
+}
+
+async function replaceStandalone({ client, print, paint }: CommandContext, version: string) {
+  try {
+    print('Looking for a newer favo...');
+    const { version: installed } = await client.call(replaceFavo, {});
+    if (installed !== version) print(`${paint.accent('⬢')} favo ${version} → ${installed}`);
+    return installed;
+  } catch (error) {
+    if (!(error instanceof DomainError)) throw error;
+    print(error.message);
+    return undefined;
+  }
 }
 
 export async function updateMachines(context: CommandContext) {

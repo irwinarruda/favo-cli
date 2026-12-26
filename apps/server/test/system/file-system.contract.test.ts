@@ -1,5 +1,5 @@
-import { afterAll, describe, expect, it } from 'bun:test';
-import { chmodSync, linkSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
+import { chmodSync, copyFileSync, linkSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { EntryKind, planSharedItem, SharedItemState } from '@favo/domain/sharing/shared-item';
 import type { FileSystem } from '@/modules/system/gateways/file-system';
@@ -67,6 +67,58 @@ describe('replacing a file on disk', () => {
     const path = `${folder}/mode/new.json`;
     await fileSystem.replaceText(path, 'one');
     expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+});
+
+describe('replacing a program that may be running', () => {
+  const windows = new NodeFileSystem('win32');
+  let folder: string;
+  let program: string;
+  let staged: string;
+
+  beforeEach(async () => {
+    folder = `${realRoot}/program/${crypto.randomUUID()}`;
+    program = `${folder}/favo.exe`;
+    staged = `${folder}/favo.new.exe`;
+    await windows.writePrivateText(program, 'old');
+    await windows.writePrivateText(staged, 'new');
+  });
+
+  async function asideIn() {
+    return (await windows.list(folder)).filter((name) => name.startsWith('favo.exe.old'));
+  }
+
+  it('moves the old one aside on Windows, where a running program cannot be overwritten', async () => {
+    await windows.replaceProgram(staged, program);
+    expect(await windows.readText(program)).toBe('new');
+    const [aside, ...others] = await asideIn();
+    expect(others).toEqual([]);
+    expect(await windows.readText(`${folder}/${aside}`)).toBe('old');
+  });
+  it('clears what earlier updates left aside', async () => {
+    for (const name of ['favo.exe.old', 'favo.exe.old.earlier'])
+      await windows.writePrivateText(`${folder}/${name}`, 'x');
+    await windows.replaceProgram(staged, program);
+    expect(await asideIn()).toHaveLength(1);
+    expect(await windows.list(folder)).toHaveLength(2);
+  });
+  it('puts the old one back when the new one cannot take its place', async () => {
+    const replacing = windows.replaceProgram(`${folder}/missing.exe`, program);
+    await expect(replacing).rejects.toMatchObject({ code: 'updateFailed' });
+    await expect(replacing).rejects.toThrow(program);
+    expect(await windows.readText(program)).toBe('old');
+    expect(await asideIn()).toEqual([]);
+  });
+  it.skipIf(process.platform !== 'win32')('replaces a program while it runs', async () => {
+    copyFileSync(process.execPath, program);
+    const running = Bun.spawn([program, '-e', 'setInterval(() => {}, 1000)'], { stdout: 'ignore', stderr: 'ignore' });
+    try {
+      await windows.replaceProgram(staged, program);
+      expect(await windows.readText(program)).toBe('new');
+    } finally {
+      running.kill();
+      await running.exited;
+    }
   });
 });
 
@@ -169,6 +221,13 @@ describe.each(doubles)('%s file system', (_name, fileSystem, root) => {
     await fileSystem.link(`${root}/real`, `${root}/other-link`);
     const real = await fileSystem.realPath(`${root}/real`);
     expect(await fileSystem.realPath(`${root}/other-link/not/yet`)).toBe(`${real}/not/yet`);
+  });
+  it('replaces a program and leaves nothing staged', async () => {
+    await fileSystem.writePrivateText(`${root}/bin/favo`, 'old');
+    await fileSystem.writePrivateText(`${root}/bin/favo.new`, 'new');
+    await fileSystem.replaceProgram(`${root}/bin/favo.new`, `${root}/bin/favo`);
+    expect(await fileSystem.readText(`${root}/bin/favo`)).toBe('new');
+    expect((await fileSystem.entry(`${root}/bin/favo.new`)).kind).toBe(EntryKind.missing);
   });
   it('moves a folder with what is inside', async () => {
     await fileSystem.writePrivateText(`${root}/from/inner/file.txt`, 'moved');

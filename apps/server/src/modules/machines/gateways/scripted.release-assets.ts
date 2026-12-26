@@ -11,11 +11,17 @@ export function publishedAssetOf(assetName: string, version: string) {
 export class ScriptedReleaseAssets extends ReleaseAssets {
   readonly downloads: { assetName: string; version: string; destination: string }[] = [];
   readonly finds: string[] = [];
+  latest = '0.0.1';
   failure?: string;
   downloadFailure?: string;
 
   constructor(private readonly fileSystem: FileSystem) {
     super();
+  }
+
+  async latestVersion() {
+    if (this.failure) throw new DomainError(DomainErrorCode.assetMissing, this.failure);
+    return this.latest;
   }
 
   async find(assetName: string, version: string) {

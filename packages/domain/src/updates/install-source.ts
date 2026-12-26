@@ -34,6 +34,7 @@ const GlobalNodeFolders: [RegExp, InstallMethod][] = [
   [/\/yarn\/(?:data\/)?global\//i, InstallMethod.yarn],
   [/\/(?:lib|npm|nodejs|installation|v\d[^/]*)\/node_modules\//, InstallMethod.npm],
 ];
+const FavoProgram = /\/favo(?:\.exe)?$/i;
 const ShimTarget = /(?:%dp0%|%~dp0|\$basedir)[\\/]+([^"\s]*node_modules[\\/][^"\s]+)/;
 
 export function installSourceOf(realPath: string): InstallSource | undefined {
@@ -47,6 +48,11 @@ export function installSourceOf(realPath: string): InstallSource | undefined {
   const method = GlobalNodeFolders.find(([folder]) => folder.test(path))?.[1];
   if (!nodePackage || !method) return undefined;
   return { method, packageName: nodePackage[2]!, root: nodePackage[1]!, isCask: false };
+}
+
+export function isStandaloneFavo(realPath: string) {
+  const path = realPath.replaceAll('\\', '/');
+  return FavoProgram.test(path) && !HomebrewPath.test(path) && !NodePackagePath.test(path);
 }
 
 export function shimTargetOf(shimPath: string, head: string) {

@@ -5,6 +5,7 @@ import { listProviderVersions } from '@favo/contracts/rpc/updates/list-provider-
 import { planFavoUpdate } from '@favo/contracts/rpc/updates/plan-favo-update';
 import { planUpdate } from '@favo/contracts/rpc/updates/plan-update';
 import { recordProviderUpdate } from '@favo/contracts/rpc/updates/record-provider-update';
+import { replaceFavo } from '@favo/contracts/rpc/updates/replace-favo';
 import { startProviderUpdates } from '@favo/contracts/rpc/updates/start-provider-updates';
 import type { ProviderUpdatesService } from '@/modules/providers/services/provider-updates.service';
 import type { TerminalService } from '@/modules/terminal/services/terminal.service';
@@ -20,6 +21,7 @@ export function registerTerminalController(
   router.handle(planTerminal, (params) => terminal.plan(params));
   router.handle(planShell, (params) => terminal.planShell(params));
   router.handle(planFavoUpdate, () => updates.planFavo());
+  router.handle(replaceFavo, () => updates.replaceFavo());
   router.handle(planUpdate, (params) => updates.planOn(params));
   router.handle(listProviderUpdates, ({ provider }) => providerUpdates.list(provider));
   router.handle(listProviderVersions, ({ provider }) => providerUpdates.versions(provider));

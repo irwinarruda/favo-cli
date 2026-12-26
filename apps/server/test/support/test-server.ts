@@ -23,6 +23,7 @@ export const UpdaterPid = 7000;
 type TestServerOptions = {
   hostname?: string;
   platform?: string;
+  arch?: string;
   directory?: string;
   isWindows?: boolean;
   peers?: TailscalePeer[];
@@ -98,7 +99,7 @@ export function createTestServer(options: TestServerOptions = {}) {
       host: {
         hostname: options.hostname ?? 'macbook',
         platform: options.platform ?? 'darwin',
-        arch: 'arm64',
+        arch: options.arch ?? 'arm64',
         home: Home,
         directory: options.directory ?? `${Home}/projects/hive`,
       },
