@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { readClaudeTokenLine } from '#domain/usage/claude-token-log';
-import { createTokenLedger, tokenRowsOf } from '#domain/usage/token-usage';
+import { createTokenReading, tokenRowsOf } from '#domain/usage/token-usage';
+import { ledgerOf } from './ledger-of';
 
 type Usage = Record<string, unknown>;
 
@@ -25,8 +26,9 @@ function usageOf(input: number, cacheRead: number, cacheWrite: number, output: n
 }
 
 function read(...lines: string[]) {
-  const ledger = createTokenLedger('work');
-  for (const line of lines) readClaudeTokenLine(ledger, line);
+  const reading = createTokenReading();
+  for (const line of lines) readClaudeTokenLine(reading, line);
+  const ledger = ledgerOf('work', reading);
   return { ledger, rows: tokenRowsOf(ledger, 'claude') };
 }
 

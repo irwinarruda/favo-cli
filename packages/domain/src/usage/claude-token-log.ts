@@ -1,5 +1,5 @@
 import { parseJson } from '#domain/shared/parse-json';
-import { addTokenEntry, type TokenLedger, timeOf, tokenCountOf } from '#domain/usage/token-usage';
+import { addToTokenReading, type TokenReading, timeOf, tokenCountOf } from '#domain/usage/token-usage';
 
 const SyntheticModel = '<synthetic>';
 const AdvisorMessage = 'advisor_message';
@@ -25,10 +25,10 @@ type ClaudeLine = {
   message?: { id?: unknown; model?: unknown; usage?: ClaudeUsage };
 };
 
-export function readClaudeTokenLine(ledger: TokenLedger, line: string) {
+export function readClaudeTokenLine(reading: TokenReading, line: string) {
   const parsed = parseJson(line);
   if (parsed === undefined) {
-    ledger.skipped += 1;
+    reading.skipped += 1;
     return;
   }
   if (typeof parsed !== 'object' || parsed === null) return;
@@ -43,17 +43,17 @@ export function readClaudeTokenLine(ledger: TokenLedger, line: string) {
   const key = keyOf(message.id, record.requestId);
   const counts = countsOf(usage);
   if (!counts) {
-    ledger.skipped += 1;
+    reading.skipped += 1;
     return;
   }
-  addTokenEntry(ledger, { key, at, session, model, ...counts });
+  addToTokenReading(reading, { key, at, session, model, ...counts });
   const iterations: ClaudeUsage[] = Array.isArray(usage.iterations) ? usage.iterations : [];
   for (const [index, iteration] of iterations.entries()) {
     const advisor = iteration?.type === AdvisorMessage ? modelOf(iteration.model) : undefined;
     const advisorCounts = advisor === undefined ? undefined : countsOf(iteration);
     if (advisor === undefined || !advisorCounts) continue;
     const advisorKey = key === undefined ? undefined : `${key}:advisor:${index}`;
-    addTokenEntry(ledger, { key: advisorKey, at, session, model: advisor, ...advisorCounts });
+    addToTokenReading(reading, { key: advisorKey, at, session, model: advisor, ...advisorCounts });
   }
 }
 

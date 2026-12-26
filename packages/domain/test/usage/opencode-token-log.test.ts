@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { opencodeTokenFolderOf, readOpencodeTokenRow } from '#domain/usage/opencode-token-log';
-import { createTokenLedger, MaximumTokenCount, tokenRowsOf } from '#domain/usage/token-usage';
+import { createTokenReading, MaximumTokenCount, tokenRowsOf } from '#domain/usage/token-usage';
+import { ledgerOf } from './ledger-of';
 
 const At = Date.parse('2026-11-10T14:05:00.000Z');
 
@@ -20,8 +21,9 @@ function rowOf(id: string, overrides: Record<string, unknown> = {}) {
 }
 
 function read(...rows: unknown[]) {
-  const ledger = createTokenLedger('work');
-  for (const row of rows) readOpencodeTokenRow(ledger, row);
+  const reading = createTokenReading();
+  for (const row of rows) readOpencodeTokenRow(reading, row);
+  const ledger = ledgerOf('work', reading);
   return { ledger, rows: tokenRowsOf(ledger, 'opencode') };
 }
 

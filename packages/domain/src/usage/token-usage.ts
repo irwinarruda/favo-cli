@@ -51,6 +51,8 @@ export type TokenEntry = TokenCounts & {
   model: string;
 };
 
+export type TokenReading = { entries: TokenEntry[]; skipped: number };
+
 export type TokenSource = { account: string; createdAt?: number; log?: string };
 
 export type TokenTable = { name: string; query: string };
@@ -77,6 +79,22 @@ export function createTokenLedger(account = '', owners: Record<string, string> =
     sharedOwners: new Map(),
     logHours: new Map(),
   };
+}
+
+export function createTokenReading(): TokenReading {
+  return { entries: [], skipped: 0 };
+}
+
+export function addToTokenReading({ entries }: TokenReading, entry: TokenEntry) {
+  const last = entries.at(-1);
+  if (last === undefined || last.key === undefined || last.key !== entry.key || entry.at < last.at) {
+    entries.push(entry);
+    return;
+  }
+  last.input = Math.max(last.input, entry.input);
+  last.cacheRead = Math.max(last.cacheRead, entry.cacheRead);
+  last.cacheWrite = Math.max(last.cacheWrite, entry.cacheWrite);
+  last.output = Math.max(last.output, entry.output);
 }
 
 export function isCreatedBefore(left: TokenSource, right: TokenSource) {
