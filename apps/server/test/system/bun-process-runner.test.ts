@@ -65,6 +65,11 @@ describe.skipIf(process.platform === 'win32')('the process runner', () => {
     await runner.run(sh('echo hi'));
     expect(performance.now() - startedAt).toBeLessThan(900);
   });
+  it('can run a command away from the terminal, and still reads its answer', async () => {
+    const leads = sh('test "$(ps -o pgid= -p $$ | tr -d " ")" = $$ && echo alone || echo together');
+    expect((await runner.run(leads)).stdout).toBe('together\n');
+    expect((await runner.run({ ...leads, isAwayFromTerminal: true })).stdout).toBe('alone\n');
+  });
   it('leaves a detached process running with what it was given', async () => {
     const file = `${tmpdir()}/favo-detach-${process.pid}-${Date.now()}`;
     const pid = runner.detach({

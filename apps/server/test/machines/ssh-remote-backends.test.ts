@@ -184,7 +184,8 @@ describe('a connection that went quiet', () => {
     const waiting = backends.request(unixBox, create);
     while (ssh.stoppedSharing.length === 0) await Bun.sleep(0);
     backends.close(unixBox.id);
-    await expect(waiting).rejects.toMatchObject({ code: 'machineUnreachable' });
+    // Not `expect(waiting).rejects`: after the loop above, it can hang Bun 1.3.14 on Windows for good.
+    expect(await waiting.catch((error) => error)).toMatchObject({ code: 'machineUnreachable' });
     expect(ssh.opened).toBe(1);
   });
   it('is checked once for requests that arrive together, and none of them fails', async () => {

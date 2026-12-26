@@ -492,6 +492,99 @@ describe('favo on this machine', () => {
     expect(result.stdout).toContain('args=--resume abc');
     expect(result.code).toBe(3);
   });
+  describe.skipIf(isWindows)('inside an SSH session', () => {
+    const connection = { SSH_CONNECTION: '10.0.0.1 1 10.0.0.2 22', SHELL: '/bin/bash' };
+    let ssh: Record<string, string>;
+    const shellsStarted = () => readFileSync(`${root}/shells.log`, 'utf8').trim().split('\n').length;
+
+    beforeEach(async () => {
+      const toolsFile = `${home}/.tools.sh`;
+      const path = `${fakeBin}:${root}/bun-only:/usr/bin:/bin`;
+      ssh = { ...connection, PATH: path };
+      mkdirSync(`${root}/bun-only`);
+      symlinkSync(process.execPath, `${root}/bun-only/bun`);
+      writeFileSync(toolsFile, '');
+      writeFileSync(
+        `${home}/.bash_profile`,
+        `echo started >> ${root}/shells.log\nexport PATH="${path}"\n. ${toolsFile}\n`
+      );
+      await removeFolder(`${fakeBin}/opencode`);
+      await favo(['add', 'work']);
+    });
+
+    it('starts the login shell for the first launch only, even with a provider missing', async () => {
+      for (let launch = 0; launch < 3; launch++) {
+        expect((await favo(['claude', 'work'], ssh)).stdout).toContain('fake claude');
+      }
+      expect(shellsStarted()).toBe(1);
+      expect(statSync(`${home}/.favo/login-paths.json`).mode & 0o777).toBe(0o600);
+    });
+    it('finds a provider that a file the startup files read has just put on the PATH', async () => {
+      await favo(['claude', 'work'], ssh);
+      expect((await favo(['opencode', 'work'], ssh)).stderr).toContain('is not installed here');
+      mkdirSync(`${root}/new-tools`);
+      writeFileSync(`${root}/new-tools/opencode`, '#!/bin/sh\necho opencode is here\n');
+      chmodSync(`${root}/new-tools/opencode`, 0o755);
+      writeFileSync(`${home}/.tools.sh`, `export PATH="$PATH:${root}/new-tools"\n`);
+      expect((await favo(['opencode', 'work'], ssh)).stdout).toContain('opencode is here');
+    });
+    it('starts the provider each folder puts on the PATH, not the one the last folder did', async () => {
+      const projects = ['one', 'two'].map((name) => `${root}/${name}`);
+      for (const project of projects) {
+        mkdirSync(`${project}/tools`, { recursive: true });
+        writeFileSync(`${project}/tools/claude`, `#!/bin/sh\necho claude of ${project}\n`);
+        chmodSync(`${project}/tools/claude`, 0o755);
+      }
+      writeFileSync(`${home}/.tools.sh`, 'if [ -d tools ]; then export PATH="$PWD/tools:$PATH"; fi\n');
+      for (const project of [...projects, ...projects]) {
+        expect((await favo(['claude', 'work'], ssh, project)).stdout).toContain(`claude of ${project}`);
+      }
+      expect(shellsStarted()).toBe(2);
+    });
+    it('leaves updates off as soon as a startup file says so', async () => {
+      await favo(['claude', 'work'], ssh);
+      writeFileSync(`${home}/.tools.sh`, 'export DISABLE_UPDATES=1\n');
+      const { stdout } = await favo(['update', '--skip-favo', '--providers', '--machine', 'local'], ssh);
+      expect(stdout).toContain('its updates are turned off by DISABLE_UPDATES');
+      expect(stdout).not.toContain('fake claude updating');
+    });
+    it.each([
+      ['favo update', ['update', '--machine', 'local']],
+      ['an update of the providers alone', ['update', '--skip-favo', '--providers', '--machine', 'local']],
+    ])('starts the copy the shell finds now after %s, however the next launch came in', async (_name, update) => {
+      const fromLaptop = { ...ssh, PATH: `${ssh.PATH}:/usr/games` };
+      await favo(['claude', 'work'], fromLaptop);
+      mkdirSync(`${root}/new-tools`);
+      writeFileSync(`${root}/new-tools/claude`, '#!/bin/sh\necho the new claude\n');
+      chmodSync(`${root}/new-tools/claude`, 0o755);
+      writeFileSync(`${home}/.tools.sh`, `export PATH="${root}/new-tools:$PATH"\n`);
+      expect((await favo(['claude', 'work'], fromLaptop)).stdout).toContain('fake claude');
+      await favo(update, ssh);
+      expect((await favo(['claude', 'work'], fromLaptop)).stdout).toContain('the new claude');
+    });
+    it('asks the login shell from the hook when the provider hid favo from its PATH', async () => {
+      const log = `${root}/herdr.log`;
+      const pane = { HERDR_ENV: '1', HERDR_BIN_PATH: `${fakeBin}/herdr`, HERDR_PANE_ID: 'p1', FAKE_HERDR_LOG: log };
+      const child = Bun.spawn(['bun', Main, 'hook', 'codex', '--report', '11111111-2222-4333-8444-555555555555'], {
+        env: { HOME: home, FAVO_ACCOUNT: 'work', ...pane, ...ssh, PATH: `${root}/bun-only:/usr/bin:/bin` },
+        stdin: 'ignore',
+      });
+      expect(await child.exited).toBe(0);
+      expect(readFileSync(log, 'utf8')).toContain('pane report-agent-session p1');
+      expect(shellsStarted()).toBe(1);
+    });
+    it('starts no login shell for the hook, which runs on the PATH the launch found', async () => {
+      const log = `${root}/herdr.log`;
+      const pane = { HERDR_ENV: '1', HERDR_BIN_PATH: `${fakeBin}/herdr`, HERDR_PANE_ID: 'p1', FAKE_HERDR_LOG: log };
+      const child = Bun.spawn(['bun', Main, 'hook', 'claude', '--report', '11111111-2222-4333-8444-555555555555'], {
+        env: { HOME: home, FAVO_ACCOUNT: 'work', ...pane, ...ssh },
+        stdin: 'ignore',
+      });
+      expect(await child.exited).toBe(0);
+      expect(readFileSync(log, 'utf8')).toContain('pane report-agent-session p1');
+      expect(existsSync(`${root}/shells.log`)).toBe(false);
+    });
+  });
   it('starts the provider in the folder you asked for', async () => {
     mkdirSync(`${root}/project`);
     const { stdout } = await favo(['--dir', `${root}/project`, 'claude']);

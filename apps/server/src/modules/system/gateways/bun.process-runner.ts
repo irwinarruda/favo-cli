@@ -25,6 +25,7 @@ export class BunProcessRunner extends ProcessRunner {
       const child = Bun.spawn(spawnCommandOf(request.command, request.args), {
         cwd: request.cwd,
         env: this.environmentOf(request),
+        detached: request.isAwayFromTerminal,
         stdin: request.stdinFile ? Bun.file(request.stdinFile) : 'ignore',
         stdout: 'pipe',
         stderr: 'pipe',

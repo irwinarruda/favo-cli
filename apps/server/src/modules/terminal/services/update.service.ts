@@ -28,6 +28,7 @@ export class UpdateService {
 
   async planFavo(): Promise<FavoUpdatePlan> {
     const { version } = this;
+    await this.providerUpdates.forgetSavedPaths();
     const install = await this.installOf();
     if (!install) return { version };
     const { source, restart } = install;

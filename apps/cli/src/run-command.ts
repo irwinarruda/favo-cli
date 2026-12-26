@@ -3,6 +3,7 @@ import { createAccount } from '@favo/contracts/rpc/accounts/create-account';
 import { listAccounts } from '@favo/contracts/rpc/accounts/list-accounts';
 import { removeAccount } from '@favo/contracts/rpc/accounts/remove-account';
 import { renameAccount } from '@favo/contracts/rpc/accounts/rename-account';
+import { resolveAccount } from '@favo/contracts/rpc/accounts/resolve-account';
 import type { RpcClient } from '@favo/contracts/rpc/client';
 import { openDesktopApp } from '@favo/contracts/rpc/desktop/open-desktop-app';
 import { installHooks } from '@favo/contracts/rpc/hooks/install-hooks';
@@ -27,7 +28,7 @@ import { FavoVersion } from '@favo/contracts/version';
 import { PersonalAccount } from '@favo/domain/accounts/account';
 import { DesktopAppSpecs, DesktopLogin, DesktopOpening } from '@favo/domain/desktop/desktop-app';
 import { HookState } from '@favo/domain/hooks/provider-hook';
-import { isOlderFavoError, type Machine, MachineState } from '@favo/domain/machines/machine';
+import { isOlderFavoError, LocalMachineId, type Machine, MachineState } from '@favo/domain/machines/machine';
 import { Providers } from '@favo/domain/providers/provider';
 import { DomainError } from '@favo/domain/shared/domain-error';
 import { TerminalAction, type TerminalPlan } from '@favo/domain/terminal/terminal-plan';
@@ -236,6 +237,9 @@ function seatOf(command: Command) {
 async function withStoredAccount(command: Command, client: RpcClient) {
   const { account, kind, machineId } = command;
   if (!account || account === PersonalAccount || kind === CommandKind.add) return command;
+  if (machineId === undefined || machineId === LocalMachineId) {
+    return { ...command, ...(await client.call(resolveAccount, { displayName: account })) };
+  }
   const accounts = await client.call(listAccounts, {}, { machineId });
   const found = accounts.find(({ displayName }) => displayName === account);
   return found ? { ...command, account: found.name } : command;
