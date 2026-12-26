@@ -230,7 +230,7 @@ There is no telemetry, and favo never checks for updates by itself. Its own netw
 That gives you a second login, and it's how many of us started. The new folder starts empty, though, so you maintain your setup twice, and it stops at one machine and one provider. favo keeps the setup shared and does the same for all four providers, across your computers.
 
 **How do I uninstall it?**
-Run `favo hooks uninstall` first, so no hook stays behind in your provider config. Then run `npm uninstall --global favo-cli` or `brew uninstall favo-cli`, or delete `~/.local/bin/favo` if you used the install script, and delete `~/.favo`. On Windows the install script also added `.favo\bin` to your user `PATH`, which you can take out. If you forget the first step, nothing breaks: the hook stays silent with favo gone. That removes every account except `personal`, along with their logins and threads, and leaves your normal config folders alone.
+Run `favo hooks uninstall` first, so no hook stays behind in your provider config. Then run `npm uninstall --global favo-cli` or `brew uninstall favo-cli`, or delete `~/.local/bin/favo` if you used the install script, and delete `~/.favo`. If you gave the install script a folder with `FAVO_INSTALL_DIR`, delete favo from there too. On Windows it also added the folder it installed into, normally `.favo\bin`, to your user `PATH`, which you can take out. If you forget the first step, nothing breaks: the hook stays silent with favo gone. That removes every account except `personal`, along with their logins and threads, and leaves your normal config folders alone.
 
 ## Reference
 
@@ -257,11 +257,11 @@ curl -fsSL https://favo.irwinarruda.com/install.sh | FAVO_VERSION=0.22.0 bash
 $env:FAVO_VERSION = '0.22.0'; irm https://favo.irwinarruda.com/install.ps1 | iex
 ```
 
-`FAVO_VERSION` picks what to install now. It does not hold favo there: the next `favo update` moves to the newest release. In PowerShell it stays set until you close the window.
+`FAVO_VERSION` picks what to install now. It does not hold favo there: the next `favo update` moves to the newest release. A favo at 0.22.0 or older cannot do that yet, so run the install line again instead. In PowerShell `FAVO_VERSION` stays set until you close the window, so clear it first: `$env:FAVO_VERSION = ''`.
 
 The npm package is a small launcher with no dependencies and no install scripts. The first run downloads the right binary, 32 to 44 MB depending on your system, from [GitHub Releases](https://github.com/irwinarruda/favo-cli/releases) and checks it against the hashes published in the npm package. After that, favo starts with no network. Homebrew installs the same binary directly, with no launcher and no Node.
 
-To update, run `favo update`. It updates favo here, with whatever installed it, then on every other machine. `favo update --providers` does that too, then updates the provider CLIs everywhere. favo marks a machine on an older version as `older favo` and keeps it working until you do. A favo from the install script that is on 0.22.0 or older cannot update itself yet, so run the install line again. favo 0.4.0 and earlier have no `favo update`, so update those once by hand: `npm install --global favo-cli@latest`, or `brew update` and then `brew upgrade favo-cli`.
+To update, run `favo update`. It updates favo here, with whatever installed it, then on every other machine. `favo update --providers` does that too, then updates the provider CLIs everywhere. favo marks a machine on an older version as `older favo` and keeps it working until you do. A favo from the install script that is on 0.22.0 or older cannot update itself yet, so run the install line again, without `FAVO_VERSION`. favo 0.4.0 and earlier have no `favo update`, so update those once by hand: `npm install --global favo-cli@latest`, or `brew update` and then `brew upgrade favo-cli`.
 
 ### Use it with T3 Code
 
@@ -424,7 +424,7 @@ ssh tells the other machine the name of your terminal, and a name it does not kn
 
 It works in this order, because a machine gets favo from the release of the favo that installs it:
 
-1. It updates favo on this computer, with whatever installed it: `brew upgrade --formula favo-cli`, or `npm install --global favo-cli@latest` for the npm package. A favo no package manager holds, from the install script or from another machine, replaces itself: it downloads the newest release from GitHub, checks it against the published hash, starts it once, and only then swaps it in. On Windows, where a running program cannot be overwritten, the old one is renamed to `favo.exe.old` and a random ending, and the next update deletes it. If any of that fails, favo keeps the version it has, stops, and touches nothing else.
+1. It updates favo on this computer, with whatever installed it: `brew upgrade --formula favo-cli`, or `npm install --global favo-cli@latest` for the npm package. A favo no package manager holds, from the install script or from another machine, replaces itself: it downloads the newest release from GitHub, checks it against the published hash, starts it once, and only then swaps it in. On Windows, where a running program cannot be overwritten, the old one is renamed to `favo.exe.old` and a random ending, and favo deletes it the next time it replaces itself. If any of that fails, favo keeps the version it has, stops, and touches nothing else.
 2. It starts the new favo, which refreshes any provider hooks already there and updates favo on the other machines. A machine that fails or is offline is reported, and the others go on. Plain `favo update` stops here.
 3. With `--providers`, it updates each provider once per machine, in your terminal, so a password prompt reaches you, and over ssh on your other machines. It uses the binary favo launches and reports any other copy on your `PATH`.
 

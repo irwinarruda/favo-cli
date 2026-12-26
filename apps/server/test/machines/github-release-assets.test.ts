@@ -222,10 +222,13 @@ describe('finding the newest release', () => {
     expect(await new GithubReleaseAssets(`${baseUrl}/`).latestVersion()).toBe('1.10.0');
   });
   it('refuses an answer that names no version', async () => {
-    for (const baseUrl of [latestAt(302, 'https://github.com/irwinarruda/favo-cli/releases'), latestAt(503)]) {
-      const failure = await new GithubReleaseAssets(baseUrl).latestVersion().catch((error) => error);
+    const elsewhere = 'https://github.com/irwinarruda/favo-cli/releases';
+    for (const { status, location } of [{ status: 302, location: elsewhere }, { status: 503 }]) {
+      const failure = await new GithubReleaseAssets(latestAt(status, location)).latestVersion().catch((error) => error);
       expect(failure).toMatchObject({ code: 'assetMissing' });
-      expect(failure.message).toStartWith('Could not find the newest favo: ');
+      expect(failure.message).toBe(
+        `Could not find the newest favo: the server answered ${status} and named no version`
+      );
       await server?.stop(true);
     }
   });

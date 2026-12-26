@@ -66,9 +66,20 @@ sha256_of() {
   fi
 }
 
+# Compares the folders themselves, so a trailing slash or a link in either name
+# makes no difference.
+is_on_path() {
+  local entries entry
+  IFS=: read -ra entries <<< "${PATH}"
+  for entry in "${entries[@]}"; do
+    [[ ! "${entry}" -ef "$1" ]] || return 0
+  done
+  return 1
+}
+
 explain_path() {
   local folder="$1" found
-  if [[ ":${PATH}:" != *":${folder}:"* ]]; then
+  if ! is_on_path "${folder}"; then
     echo
     echo "${folder} is not on your PATH yet. Add it, then open a new terminal:"
     case "${SHELL:-}" in
@@ -79,7 +90,7 @@ explain_path() {
     return
   fi
   found="$(command -v favo || true)"
-  if [[ -n "${found}" && "${found}" != "${folder}/favo" ]]; then
+  if [[ -n "${found}" && ! "${found}" -ef "${folder}/favo" ]]; then
     echo
     echo "Another favo comes first on your PATH: ${found}. Remove it to use this one."
   fi
@@ -88,7 +99,7 @@ explain_path() {
 # Everything runs from here, called on the last line, so a download of this
 # script that stops halfway runs nothing.
 main() {
-  local releases version target asset progress expected actual bin installed folder previous
+  local releases version target asset progress expected actual bin installed folder link previous
   need curl
   need gzip
 
@@ -100,6 +111,9 @@ main() {
   [[ -n "${version}" ]] || version="$(latest_version "${releases}")"
   [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "\"${version}\" is not a version. Use one like 0.22.0."
   asset="favo-${target}.gz"
+  link="${HOME}/.local/bin/favo"
+  [[ -n "${FAVO_INSTALL_DIR:-}" || -L "${link}" || ! -e "${link}" ]] ||
+    fail "${link} is not a link, so it was left alone and nothing was installed. Move it away, then run this again."
 
   # Not local: the trap runs after this function is gone.
   temporary="$(mktemp -d)"
@@ -120,12 +134,13 @@ main() {
   [[ "${actual}" == "${expected}" ]] || fail "${asset} does not match its published hash, so it was not installed."
 
   bin="${FAVO_INSTALL_DIR:-${HOME}/.favo/bin}"
-  mkdir -p "${bin}" || fail "could not create ${bin}."
-  bin="$(cd "${bin}" && pwd)"
+  mkdir -p -- "${bin}" || fail "could not create ${bin}."
+  # With CDPATH set, cd can open another folder of that name, and prints it.
+  bin="$(CDPATH='' cd -- "${bin}" && pwd)"
 
   # Unpacked beside the final file, so the last step is one rename and a favo
   # that is running keeps running.
-  staged="${bin}/favo.new.$$"
+  staged="$(mktemp "${bin}/favo.new.XXXXXX")" || fail "could not write to ${bin}."
   gzip -dc "${temporary}/${asset}" > "${staged}" || fail "could not write to ${bin}."
   chmod 755 "${staged}"
   installed="$("${staged}" --version < /dev/null)" || fail "favo ${version} does not start on this computer, so it was not installed."
@@ -136,10 +151,10 @@ main() {
   if [[ -z "${FAVO_INSTALL_DIR:-}" ]]; then
     folder="${HOME}/.local/bin"
     mkdir -p "${folder}"
-    previous="$(readlink "${folder}/favo" || true)"
+    previous="$(readlink "${link}" || true)"
     [[ -z "${previous}" || "${previous}" == "${bin}/favo" ]] ||
-      echo "${folder}/favo opened ${previous} until now. It opens this favo instead."
-    ln -sf "${bin}/favo" "${folder}/favo"
+      echo "${link} opened ${previous} until now. It opens this favo instead."
+    ln -sfn "${bin}/favo" "${link}"
   fi
   explain_path "${folder}"
 

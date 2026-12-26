@@ -111,6 +111,13 @@ describe('favo update, on this computer', () => {
     await server.run('update', '--providers');
     expect(commandsOf(server.plans).at(-1)).toBe(`${HomebrewFavo} update --skip-favo`);
   });
+  it('hands over which provider CLIs were asked for, and that running ones count too', async () => {
+    const server = await updater();
+    await server.run('update', '--providers', '--provider', 'codex', '--update-running');
+    expect(commandsOf(server.plans).at(-1)).toBe(
+      `${HomebrewFavo} update --skip-favo --provider codex --update-running`
+    );
+  });
   it('leaves the provider CLIs alone unless asked, and says how to update them', async () => {
     const server = await updater();
     await withProvider(server, 'codex', CaskCodex);
@@ -207,7 +214,7 @@ describe('favo update, for a standalone favo', () => {
     const server = await updater(options, { binary: Standalone });
     await server.fileSystem.writePrivateText(Standalone, 'the running favo');
     server.releaseAssets.latest = latest;
-    server.processes.reply(`${Standalone}.new --version`, { stdout: latest });
+    server.processes.reply(/\/\.favo\/bin\/favo\.new\.\S+ --version$/, { stdout: latest });
     return server;
   }
 

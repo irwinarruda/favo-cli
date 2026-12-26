@@ -15,6 +15,7 @@ import type { FavoPaths } from '@/shared/config/favo-paths';
 import type { HostFacts } from '@/shared/config/host-facts';
 
 const FavoCommand = 'favo';
+const WindowsPlatform = 'win32';
 const FirstStartTimeoutMs = 60_000;
 
 export class UpdateService {
@@ -55,10 +56,12 @@ export class UpdateService {
     assertDomain(standalone, DomainErrorCode.updateFailed, 'Only a standalone favo can replace itself.');
     const latest = await this.releaseAssets.latestVersion();
     if (!isOlderVersion(version, latest)) return { version };
-    const staged = standalone.replace(/favo(\.exe)?$/i, 'favo.new$1');
+    const staged = standalone.replace(/favo(\.exe)?$/i, `favo.new.${crypto.randomUUID()}$1`);
     await this.releaseAssets.download(assetNameOn(this.host.platform, this.host.arch), latest, staged);
-    const check = await this.processes.run({ command: staged, args: ['--version'], timeoutMs: FirstStartTimeoutMs });
-    if (versionFrom(check.stdout) !== latest) {
+    const check = await this.processes
+      .run({ command: staged, args: ['--version'], timeoutMs: FirstStartTimeoutMs })
+      .catch(() => undefined);
+    if (check?.code !== 0 || versionFrom(check.stdout) !== latest) {
       await this.fileSystem.unlink(staged).catch(() => undefined);
       throw new DomainError(
         DomainErrorCode.updateFailed,
@@ -118,7 +121,12 @@ export class UpdateService {
 
   private async isInRuntime(realPath: string) {
     const runtime = await this.fileSystem.realPath(this.paths.runtime);
-    return realPath.replaceAll('\\', '/').startsWith(`${runtime.replaceAll('\\', '/')}/`);
+    return this.comparable(realPath).startsWith(`${this.comparable(runtime)}/`);
+  }
+
+  private comparable(path: string) {
+    const forward = path.replaceAll('\\', '/');
+    return this.host.platform === WindowsPlatform ? forward.toLowerCase() : forward;
   }
 
   private async installOf() {

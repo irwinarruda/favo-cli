@@ -28,7 +28,11 @@
     $request = [Net.WebRequest]::Create(($releases -replace '/download$', '/latest'))
     $request.Method = 'HEAD'
     $request.AllowAutoRedirect = $false
-    $response = $request.GetResponse()
+    try {
+      $response = $request.GetResponse()
+    } catch {
+      throw "favo: could not reach GitHub to find the newest release: $($_.Exception.GetBaseException().Message)"
+    }
     try { $location = $response.Headers['Location'] } finally { $response.Close() }
     if ($location -notmatch '/tag/v([^/]+)$') { throw 'favo: could not find the newest release on GitHub.' }
     $Matches[1]
@@ -53,18 +57,35 @@
     }
   }
 
+  # An antivirus can hold a program for a moment after it first starts.
+  function Move-Program($from, $to) {
+    for ($attempt = 1; ; $attempt++) {
+      try {
+        [IO.File]::Move($from, $to)
+        return
+      } catch {
+        if ($attempt -eq 10) { throw "favo: could not move $from to ${to}: $($_.Exception.GetBaseException().Message)" }
+        Start-Sleep -Milliseconds 100
+      }
+    }
+  }
+
   # Windows will not overwrite a program that is running, but it can rename one.
   # So the old favo steps aside, and the next install or update deletes it.
   function Install-Program($staged, $program) {
-    Get-ChildItem -Path "$program.old*" | Remove-Item -Force -ErrorAction SilentlyContinue
+    $folder = Split-Path -Parent $program
+    Get-ChildItem -LiteralPath $folder -Filter 'favo.exe.old*' | Remove-Item -Force -ErrorAction SilentlyContinue
     $aside = "$program.old.$([Guid]::NewGuid())"
     $isReplacing = Test-Path -LiteralPath $program
-    if ($isReplacing) { Move-Item -LiteralPath $program -Destination $aside }
+    if ($isReplacing) { Move-Program $program $aside }
     try {
-      Move-Item -LiteralPath $staged -Destination $program
+      Move-Program $staged $program
     } catch {
-      if ($isReplacing) { Move-Item -LiteralPath $aside -Destination $program }
-      throw
+      $failure = $_
+      if ($isReplacing) {
+        try { Move-Program $aside $program } catch { throw "$failure The favo you had is now $aside" }
+      }
+      throw $failure
     }
     if ($isReplacing) { Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue }
   }
@@ -97,7 +118,7 @@
   if ($env:FAVO_INSTALL_DIR) { $bin = $env:FAVO_INSTALL_DIR }
   $bin = (New-Item -ItemType Directory -Force -Path $bin).FullName.TrimEnd('\')
   $program = Join-Path $bin 'favo.exe'
-  $staged = Join-Path $bin 'favo.new.exe'
+  $staged = Join-Path $bin "favo.new.$([Guid]::NewGuid()).exe"
   $temporary = Join-Path ([IO.Path]::GetTempPath()) "favo-install-$([Guid]::NewGuid())"
   New-Item -ItemType Directory -Path $temporary | Out-Null
 
@@ -126,7 +147,7 @@
 
   Add-ToUserPath $bin
   if (($env:Path -split ';') -notcontains $bin) { $env:Path = "$env:Path;$bin" }
-  $first = Get-Command favo -ErrorAction SilentlyContinue | Select-Object -First 1
+  $first = Get-Command favo -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($first -and $first.Source -ne $program) {
     Write-Output "Another favo comes first on your PATH: $($first.Source). Remove it to use this one."
   }

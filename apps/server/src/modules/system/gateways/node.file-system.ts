@@ -152,7 +152,10 @@ export class NodeFileSystem extends FileSystem {
     try {
       await renameOver(from, to);
     } catch (error) {
-      await renameOver(aside, to);
+      await renameOver(aside, to).catch(() => {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`${reason}. The one you had is now ${aside}`);
+      });
       throw error;
     }
   }

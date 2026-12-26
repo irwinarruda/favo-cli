@@ -119,6 +119,8 @@ describe('updating a standalone favo', () => {
   const Newer = '99.1.0';
   const Standalone = `${Home}/.favo/bin/favo`;
   const Command = `${Home}/.local/bin/favo`;
+  const StagedFile = /\/\.favo\/bin\/favo\.new\.[\w-]+(?:\.exe)?$/;
+  const StagedStart = /\/\.favo\/bin\/favo\.new\.\S+ --version$/;
   const platforms = [
     { platform: 'darwin', arch: 'arm64', asset: 'favo-darwin-arm64', extension: '' },
     { platform: 'darwin', arch: 'x64', asset: 'favo-darwin-x64', extension: '' },
@@ -133,17 +135,17 @@ describe('updating a standalone favo', () => {
     const server = createTestServer({ binary, installed: [], platform, arch, isWindows });
     await server.fileSystem.writePrivateText(binary, 'the running favo');
     server.releaseAssets.latest = latest;
-    const staged = `${Home}/.favo/bin/favo.new${extension}`;
-    server.processes.reply(`${staged} --version`, { stdout: `${latest}\n` });
-    return { ...server, binary, staged };
+    server.processes.reply(StagedStart, { stdout: `${latest}\n` });
+    return { ...server, binary };
   }
 
   it.each(platforms)('swaps in the newest release on $platform $arch', async (platform) => {
     const server = await standaloneServer(platform);
     expect(await server.client.call(replaceFavo, {})).toEqual({ version: Newer });
     expect(server.releaseAssets.downloads).toEqual([
-      { assetName: platform.asset, version: Newer, destination: server.staged },
+      { assetName: platform.asset, version: Newer, destination: expect.stringMatching(StagedFile) },
     ]);
+    expect(server.releaseAssets.downloads[0]!.destination).toEndWith(platform.extension);
     expect(await server.fileSystem.readText(server.binary)).toBe(`${platform.asset} ${Newer}`);
     expect(await server.fileSystem.list(`${Home}/.favo/bin`)).toEqual([`favo${platform.extension}`]);
   });
@@ -162,7 +164,7 @@ describe('updating a standalone favo', () => {
     await server.fileSystem.writePrivateText(Standalone, 'the running favo');
     await server.fileSystem.link(Standalone, Command);
     server.releaseAssets.latest = Newer;
-    server.processes.reply(`${Standalone}.new --version`, { stdout: Newer });
+    server.processes.reply(StagedStart, { stdout: Newer });
     await server.client.call(replaceFavo, {});
     expect((await server.fileSystem.entry(Command)).kind).toBe('link');
     expect(await server.fileSystem.readText(Command)).toBe(`favo-linux-x64 ${Newer}`);
@@ -178,15 +180,44 @@ describe('updating a standalone favo', () => {
     await expect(server.client.call(replaceFavo, {})).rejects.toMatchObject({ code: 'assetMissing' });
     expect(await server.fileSystem.readText(server.binary)).toBe('the running favo');
   });
-  it('keeps the favo it has when the new one does not start here', async () => {
+  it('downloads each time to a name of its own, so two updates at once never share a file', async () => {
     const server = await standaloneServer();
-    server.processes.reply(`${server.staged} --version`, { code: 1, stderr: 'GLIBC_2.99 not found' });
+    await Promise.all([server.client.call(replaceFavo, {}), server.client.call(replaceFavo, {})]);
+    const [first, second] = server.releaseAssets.downloads;
+    expect(first!.destination).not.toBe(second!.destination);
+    expect(await server.fileSystem.readText(server.binary)).toBe(`favo-linux-x64 ${Newer}`);
+  });
+  it.each([
+    ['fails to load', { code: 1, stderr: 'GLIBC_2.99 not found' }],
+    ['prints its version and then fails', { code: 1, stdout: `${Newer}\n` }],
+    ['prints another version', { stdout: '99.0.9\n' }],
+    ['is refused by the system', new Error('EACCES: permission denied, posix_spawn')],
+  ])('keeps the favo it has when the new one %s', async (_how, reply) => {
+    const server = await standaloneServer();
+    server.processes.reply(StagedStart, reply);
     await expect(server.client.call(replaceFavo, {})).rejects.toMatchObject({
       code: 'updateFailed',
       message: `favo ${Newer} does not start here, so it was not installed.`,
     });
     expect(await server.fileSystem.readText(server.binary)).toBe('the running favo');
     expect(await server.fileSystem.list(`${Home}/.favo/bin`)).toEqual(['favo']);
+  });
+  it('knows the npm favo by its folder on Windows, however the drive and folders are capitalized', async () => {
+    const launcher = 'C:/Users/Bee/AppData/Roaming/npm/node_modules/favo-cli/bin/favo.mjs';
+    const server = createTestServer({
+      home: 'c:/users/bee',
+      binary: 'C:\\Users\\Bee\\.favo\\runtime\\0.4.0\\favo.exe',
+      installed: [],
+      platform: 'win32',
+      arch: 'x64',
+      isWindows: true,
+      callerEnv: { FAVO_LAUNCHER: launcher, FAVO_LAUNCHER_NODE: 'C:/nodejs/node.exe' },
+    });
+    const plan = await server.client.call(planFavoUpdate, {});
+    expect(plan.isStandalone).toBeUndefined();
+    expect(plan.installedWith).toStartWith('npm in ');
+    await expect(server.client.call(replaceFavo, {})).rejects.toMatchObject({ code: 'updateFailed' });
+    expect(server.releaseAssets.downloads).toEqual([]);
   });
   it('never replaces a favo Homebrew or npm holds, or one from source', async () => {
     for (const server of [await homebrewServer(), launcherServer(), createTestServer()]) {

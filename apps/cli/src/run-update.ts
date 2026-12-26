@@ -40,7 +40,9 @@ async function updateFromHere(command: Command, context: CommandContext) {
   const isHereOnly = command.machineId === LocalMachineId;
   const hasProviders = command.hasProviders === true;
   if (!command.isFavoSkipped) {
-    const handedOver = await updateFavoHere(context, updateArgumentsFor({ isHereOnly, hasProviders }));
+    const { providers, isRunningIncluded } = command;
+    const restartArguments = updateArgumentsFor({ isHereOnly, hasProviders, providers, isRunningIncluded });
+    const handedOver = await updateFavoHere(context, restartArguments);
     if (handedOver !== undefined) return handedOver;
   }
   await client.call(refreshHooks, {});

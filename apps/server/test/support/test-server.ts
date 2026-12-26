@@ -21,6 +21,7 @@ export const Home = '/home/bee';
 export const UpdaterPid = 7000;
 
 type TestServerOptions = {
+  home?: string;
   hostname?: string;
   platform?: string;
   arch?: string;
@@ -77,7 +78,8 @@ export function createTestServer(options: TestServerOptions = {}) {
   const priceSource = new ScriptedPriceSource();
   const clock = new FixedClock();
   const shell = new FixedShellEnvironment('/usr/bin:/bin', options.shellVariables ?? {}, options.refreshedPath);
-  const paths = favoPathsOf({ home: Home, isWindows: options.isWindows ?? false });
+  const home = options.home ?? Home;
+  const paths = favoPathsOf({ home, isWindows: options.isWindows ?? false });
   const server = createServer(
     {
       fileSystem,
@@ -100,8 +102,8 @@ export function createTestServer(options: TestServerOptions = {}) {
         hostname: options.hostname ?? 'macbook',
         platform: options.platform ?? 'darwin',
         arch: options.arch ?? 'arm64',
-        home: Home,
-        directory: options.directory ?? `${Home}/projects/hive`,
+        home,
+        directory: options.directory ?? `${home}/projects/hive`,
       },
       callerEnv: options.callerEnv ?? {},
       pid: UpdaterPid,

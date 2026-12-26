@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
-import { chmodSync, copyFileSync, linkSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { EntryKind, planSharedItem, SharedItemState } from '@favo/domain/sharing/shared-item';
 import type { FileSystem } from '@/modules/system/gateways/file-system';
@@ -108,6 +108,20 @@ describe('replacing a program that may be running', () => {
     await expect(replacing).rejects.toThrow(program);
     expect(await windows.readText(program)).toBe('old');
     expect(await asideIn()).toEqual([]);
+  });
+  it.skipIf(process.platform === 'win32')('says where the old one is when it cannot be put back either', async () => {
+    const closed = `${folder}/closed`;
+    mkdirSync(closed, { mode: 0o000 });
+    const replacing = windows.replaceProgram(`${closed}/favo.new.exe`, program).catch((error) => error);
+    while (existsSync(program)) await Bun.sleep(1);
+    mkdirSync(`${program}/occupied`, { recursive: true });
+    const failure = await replacing;
+    const [aside] = await asideIn();
+    expect(failure).toMatchObject({ code: 'updateFailed' });
+    expect(failure.message).toContain('EACCES');
+    expect(failure.message).toEndWith(`The one you had is now ${folder}/${aside}`);
+    expect(await windows.readText(`${folder}/${aside}`)).toBe('old');
+    chmodSync(closed, 0o700);
   });
   it.skipIf(process.platform !== 'win32')('replaces a program while it runs', async () => {
     copyFileSync(process.execPath, program);

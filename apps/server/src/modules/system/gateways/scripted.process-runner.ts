@@ -14,7 +14,7 @@ export class ScriptedProcessRunner extends ProcessRunner {
   readonly writes: { commandLine: string; line: string }[] = [];
   killOpenCount = 0;
   readonly gone = new Set<number>();
-  private readonly replies = new Map<string, Reply>();
+  private readonly replies: { match: string | RegExp; reply: Reply | Error }[] = [];
   private readonly conversations = new Map<string, string[]>();
   private readonly conversationsInTurn = new Map<string, string[][]>();
   private readonly responders = new Map<string, Responder>();
@@ -35,8 +35,8 @@ export class ScriptedProcessRunner extends ProcessRunner {
     this.elsewhere.set(`${folder}/${command}`, `${folder}/${command}`);
   }
 
-  reply(commandLine: string, reply: Reply) {
-    this.replies.set(commandLine, reply);
+  reply(match: string | RegExp, reply: Reply | Error) {
+    this.replies.unshift({ match, reply });
   }
 
   converse(commandLine: string, lines: string[]) {
@@ -57,7 +57,11 @@ export class ScriptedProcessRunner extends ProcessRunner {
 
   async run(request: ProcessRequest) {
     this.calls.push(request);
-    const reply = this.replies.get(lineOf(request));
+    const line = lineOf(request);
+    const reply = this.replies.find(({ match }) =>
+      typeof match === 'string' ? match === line : match.test(line)
+    )?.reply;
+    if (reply instanceof Error) throw reply;
     return { code: reply?.code ?? 0, stdout: reply?.stdout ?? '', stderr: reply?.stderr ?? '' };
   }
 

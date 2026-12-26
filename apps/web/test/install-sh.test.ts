@@ -18,7 +18,7 @@ const Assets = ['favo-darwin-arm64', 'favo-darwin-x64', 'favo-linux-x64', 'favo-
 const Asset = `favo-${process.platform}-${process.arch}`;
 const SystemPath = '/usr/bin:/bin:/usr/sbin:/sbin';
 
-type InstallOptions = { env?: Record<string, string>; args?: string[] };
+type InstallOptions = { env?: Record<string, string>; args?: string[]; cwd?: string };
 
 function programFor(version: string) {
   const entries = Assets.map((name) => [name, Buffer.from(`#!/bin/sh\n# ${name}\necho ${version}\n`)]);
@@ -44,9 +44,10 @@ describe.skipIf(process.platform === 'win32')('install.sh', () => {
 
   afterAll(() => release.close());
 
-  async function install({ env = {}, args = [] }: InstallOptions = {}) {
+  async function install({ env = {}, args = [], cwd }: InstallOptions = {}) {
     const child = Bun.spawn(['bash', '-s', '--', ...args], {
       env: { PATH: SystemPath, HOME: home, SHELL: '/bin/zsh', FAVO_RELEASE_BASE_URL: release.baseUrl, ...env },
+      cwd,
       stdin: Bun.file(Script),
       stdout: 'pipe',
       stderr: 'pipe',
@@ -211,6 +212,47 @@ describe.skipIf(process.platform === 'win32')('install.sh', () => {
     expect((await install()).stdout).toContain('opened ../lib/node_modules/favo-cli/bin/favo.mjs until now');
     expect(readlinkSync(command)).toBe(binary);
     expect((await install()).stdout).not.toContain('until now');
+  });
+  it('installs into the folder you named, not one of that name on your CDPATH', async () => {
+    const elsewhere = release.newFolder();
+    mkdirSync(`${elsewhere}/tools`);
+    const run = await install({ env: { FAVO_INSTALL_DIR: 'tools', CDPATH: elsewhere }, cwd: home });
+    expect({ stderr: run.stderr, code: run.code }).toEqual({ stderr: '', code: 0 });
+    expect(run.stdout).toContain(`favo 1.10.0 is at ${home}/tools/favo\n`);
+    expect(readdirSync(`${home}/tools`)).toEqual(['favo']);
+    expect(readdirSync(`${elsewhere}/tools`)).toEqual([]);
+  });
+  it.each([
+    ['a home', '/', ''],
+    ['a PATH entry', '', '/'],
+    ['both', '/', '/'],
+  ])('finds itself on your PATH with a trailing slash on %s', async (_where, afterHome, afterEntry) => {
+    const spaced = `${home}/queen bee`;
+    mkdirSync(spaced);
+    const PATH = `${spaced}/.local/bin${afterEntry}:${SystemPath}`;
+    const { stdout, stderr, code } = await install({ env: { HOME: `${spaced}${afterHome}`, PATH } });
+    expect({ stderr, code }).toEqual({ stderr: '', code: 0 });
+    expect(stdout).not.toContain('PATH');
+    expect(Bun.spawnSync([`${spaced}/.local/bin/favo`, '--version']).stdout.toString()).toBe('1.10.0\n');
+  });
+  it.each(['file', 'folder'])('leaves alone a %s of yours where its link would go', async (kind) => {
+    mkdirSync(kind === 'folder' ? command : `${home}/.local/bin`, { recursive: true });
+    if (kind === 'file') writeFileSync(command, 'a script of mine');
+    const { stderr, code } = await install();
+    expect(code).toBe(1);
+    expect(stderr).toContain(`${command} is not a link, so it was left alone`);
+    expect(existsSync(binary)).toBe(false);
+    if (kind === 'file') expect(readFileSync(command, 'utf8')).toBe('a script of mine');
+    else expect(readdirSync(command)).toEqual([]);
+    expect((await install({ env: { FAVO_INSTALL_DIR: `${home}/tools` } })).code).toBe(0);
+  });
+  it('replaces a link that opened a folder', async () => {
+    const opened = release.newFolder();
+    mkdirSync(`${home}/.local/bin`, { recursive: true });
+    symlinkSync(opened, command);
+    expect((await install()).code).toBe(0);
+    expect(readlinkSync(command)).toBe(binary);
+    expect(readdirSync(opened)).toEqual([]);
   });
   it('leaves nothing in the temp folder', async () => {
     const temporary = release.newFolder();
