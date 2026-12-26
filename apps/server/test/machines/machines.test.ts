@@ -11,7 +11,7 @@ import { removeMachine } from '@favo/contracts/rpc/machines/remove-machine';
 import { getSeatStatus } from '@favo/contracts/rpc/seats/get-seat-status';
 import { LoginState } from '@favo/contracts/rpc/views';
 import { FavoVersion } from '@favo/contracts/version';
-import { fetchCommandFor, installPlanFor, ProbeCommands } from '@favo/domain/machines/remote-commands';
+import { installPlanFor, ProbeCommands } from '@favo/domain/machines/remote-commands';
 import { DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { createTestServer, Home } from '#test/support/test-server';
 import { publishedAssetOf } from '@/modules/machines/gateways/scripted.release-assets';
@@ -209,27 +209,52 @@ describe('machine status', () => {
 });
 
 describe('installing favo on a machine', () => {
+  const PosixActivate = /^chmod \+x ~\/\.favo\/bin\/favo\.new\.[\da-f-]+ && .*~\/\.favo\/bin\/favo --version$/;
+
   async function serverWithAsset() {
     const server = createTestServer();
     await server.client.call(addMachine, { target: 'bee@devbox' });
     await server.fileSystem.writePrivateText(`${VersionedAssets}/favo-linux-x64`, 'binary');
-    server.ssh.reply('uname -sm', { stdout: 'Linux x86_64\n' });
+    server.ssh.reply(ProbeCommands.posixInstall, { stdout: 'Linux x86_64\n' });
     return server;
   }
 
   it('uploads the binary that machine can run, then swaps it in', async () => {
     const { client, ssh } = await serverWithAsset();
-    const { activate } = installPlanFor('posix', 'Linux x86_64');
-    ssh.reply(activate, { stdout: '0.1.0\n' });
+    ssh.reply(PosixActivate, { stdout: '0.1.0\n' });
     expect(await client.call(installMachine, { id: 'devbox' })).toEqual({ version: '0.1.0' });
     expect(ssh.uploads).toEqual([
       {
         target: 'bee@devbox',
         localPath: `${VersionedAssets}/favo-linux-x64`,
-        remotePath: '.favo/bin/favo.new',
+        remotePath: expect.stringMatching(/^\.favo\/bin\/favo\.new\.[\da-f-]+$/),
         isCompressed: true,
       },
     ]);
+  });
+  it('gives concurrent installs distinct staged files and cleans up a staged file when activation fails', async () => {
+    const { client, ssh } = await serverWithAsset();
+    await client.call(addMachine, { target: 'bee@studio' });
+    ssh.reply(PosixActivate, { stdout: '0.1.0\n' });
+    await Promise.all(['devbox', 'studio'].map((id) => client.call(installMachine, { id })));
+    expect(new Set(ssh.uploads.map(({ remotePath }) => remotePath)).size).toBe(2);
+    ssh.reply(PosixActivate, { code: 1, stdout: '' });
+    await expect(client.call(installMachine, { id: 'devbox' })).rejects.toMatchObject({
+      code: 'machineUnreachable',
+      message: 'favo did not start on devbox.',
+    });
+    const failedPath = ssh.uploads.at(-1)!.remotePath;
+    expect(ssh.commands.at(-1)).toBe(`rm -f ~/${failedPath}`);
+  });
+  it('cleans up a staged file when upload fails while ssh is still reachable', async () => {
+    const { client, ssh } = await serverWithAsset();
+    ssh.uploadCode = 1;
+    await expect(client.call(installMachine, { id: 'devbox' })).rejects.toMatchObject({
+      code: 'machineUnreachable',
+      message: 'Upload to devbox failed.',
+    });
+    const failedPath = ssh.uploads.at(-1)!.remotePath;
+    expect(ssh.commands.at(-1)).toBe(`rm -f ~/${failedPath}`);
   });
   it('never reports success without seeing favo run there', async () => {
     const { client } = await serverWithAsset();
@@ -240,14 +265,14 @@ describe('installing favo on a machine', () => {
   });
   it('refuses a system favo cannot run on', async () => {
     const { client, ssh } = await serverWithAsset();
-    ssh.reply('uname -sm', { stdout: 'FreeBSD amd64\n' });
+    ssh.reply(ProbeCommands.posixInstall, { stdout: 'FreeBSD amd64\n' });
     await expect(client.call(installMachine, { id: 'devbox' })).rejects.toMatchObject({
       code: 'unsupportedPlatform',
     });
   });
   it('quotes a system it cannot run on without its escape sequences', async () => {
     const { client, ssh } = await serverWithAsset();
-    ssh.reply('uname -sm', { stdout: '\u001b]0;pwned\u0007Evil\u009b2J amd64\n' });
+    ssh.reply(ProbeCommands.posixInstall, { stdout: '\u001b]0;pwned\u0007Evil\u009b2J amd64\n' });
     await expect(client.call(installMachine, { id: 'devbox' })).rejects.toMatchObject({
       message: 'favo does not run on "]0;pwnedEvil2J amd64".',
     });
@@ -257,15 +282,16 @@ describe('installing favo on a machine', () => {
 describe('getting the binary a machine needs', () => {
   const uname = 'Linux x86_64';
   const asset = 'favo-linux-x64';
-  const { activate } = installPlanFor('posix', uname);
-  const fetchCommand = fetchCommandFor(publishedAssetOf(asset, FavoVersion));
+  const release = publishedAssetOf(asset, FavoVersion);
+  const PosixActivate = /^chmod \+x ~\/\.favo\/bin\/favo\.new\.[\da-f-]+ && .*~\/\.favo\/bin\/favo --version$/;
+  const FetchCommand = new RegExp(`^sh -c 'cd ~/\\.favo/bin && fetched=favo\\.fetch\\.\\$\\$ && .*${release.sha256}`);
   const Released = `${VersionedAssets}/released/${asset}`;
 
   async function serverWithNoBinary() {
     const server = createTestServer();
     await server.client.call(addMachine, { target: 'bee@devbox' });
-    server.ssh.reply('uname -sm', { stdout: `${uname}\n` });
-    server.ssh.reply(activate, { stdout: `${FavoVersion}\n` });
+    server.ssh.reply(ProbeCommands.posixInstall, { stdout: `${uname}\n` });
+    server.ssh.reply(PosixActivate, { stdout: `${FavoVersion}\n` });
     return server;
   }
 
@@ -281,35 +307,50 @@ describe('getting the binary a machine needs', () => {
   });
   it('has the machine download the published release itself, checked against the hash read here', async () => {
     const { client, releaseAssets, ssh } = await serverWithNoBinary();
+    ssh.commands.length = 0;
     expect(await client.call(installMachine, { id: 'devbox' })).toEqual({ version: FavoVersion });
-    expect(ssh.commands).toContain(fetchCommand);
-    expect(ssh.commands.indexOf(fetchCommand)).toBeLessThan(ssh.commands.indexOf(activate));
+    const fetchIndex = ssh.commands.findIndex((command) => FetchCommand.test(command));
+    const activateIndex = ssh.commands.findIndex((command) => PosixActivate.test(command));
+    expect(ssh.commands.filter((command) => command === ProbeCommands.posixInstall)).toHaveLength(1);
+    expect(fetchIndex).toBeGreaterThan(-1);
+    expect(fetchIndex).toBeLessThan(activateIndex);
     expect(releaseAssets.downloads).toEqual([]);
     expect(ssh.uploads).toEqual([]);
+  });
+  it('shares one checksum lookup across concurrent remote installs', async () => {
+    const { client, releaseAssets } = await serverWithNoBinary();
+    await client.call(addMachine, { target: 'bee@studio' });
+    await Promise.all(['devbox', 'studio'].map((id) => client.call(installMachine, { id })));
+    expect(releaseAssets.finds).toHaveLength(1);
   });
   it('never replaces a local build with the published release', async () => {
     const { client, fileSystem, releaseAssets, ssh } = await serverWithNoBinary();
     await fileSystem.writePrivateText(`${VersionedAssets}/${asset}`, 'from dist');
     await client.call(installMachine, { id: 'devbox' });
     expect(releaseAssets.finds).toEqual([]);
-    expect(ssh.commands).not.toContain(fetchCommand);
+    expect(ssh.commands.some((command) => FetchCommand.test(command))).toBe(false);
   });
   it('downloads here and uploads when the machine cannot download', async () => {
     const { client, fileSystem, releaseAssets, ssh } = await serverWithNoBinary();
-    ssh.reply(fetchCommand, { code: 6, stderr: 'curl: (6) Could not resolve host' });
+    ssh.reply(FetchCommand, { code: 6, stderr: 'curl: (6) Could not resolve host' });
     expect(await client.call(installMachine, { id: 'devbox' })).toEqual({ version: FavoVersion });
     expect(releaseAssets.downloads).toEqual([{ assetName: asset, version: FavoVersion, destination: Released }]);
     expect(ssh.uploads).toEqual([
-      { target: 'bee@devbox', localPath: Released, remotePath: '.favo/bin/favo.new', isCompressed: true },
+      {
+        target: 'bee@devbox',
+        localPath: Released,
+        remotePath: expect.stringMatching(/^\.favo\/bin\/favo\.new\.[\da-f-]+$/),
+        isCompressed: true,
+      },
     ]);
     expect(await fileSystem.readText(Released)).toBe(`${asset} ${FavoVersion}`);
   });
   it('downloads once and copies it to every machine on the same network, without spending time on compression', async () => {
     const { client, releaseAssets, ssh } = await serverWithNoBinary();
     await client.call(addMachine, { target: 'bee@studio' });
-    ssh.reply(ProbeCommands.connection, { stdout: '192.168.1.20 52144 192.168.1.30 22\n' });
+    ssh.reply(ProbeCommands.posixInstall, { stdout: `${uname}\n192.168.1.20 52144 192.168.1.30 22\n` });
     await Promise.all(['devbox', 'studio'].map((id) => client.call(installMachine, { id })));
-    expect(ssh.commands).not.toContain(fetchCommand);
+    expect(ssh.commands.some((command) => FetchCommand.test(command))).toBe(false);
     expect(releaseAssets.downloads).toHaveLength(1);
     expect(ssh.uploads.map(({ localPath, isCompressed }) => ({ localPath, isCompressed }))).toEqual([
       { localPath: Released, isCompressed: false },
@@ -319,19 +360,19 @@ describe('getting the binary a machine needs', () => {
   it('downloads once for every machine that needs the upload at the same time', async () => {
     const { client, releaseAssets, ssh } = await serverWithNoBinary();
     await client.call(addMachine, { target: 'bee@studio' });
-    ssh.reply(fetchCommand, { code: 127 });
+    ssh.reply(FetchCommand, { code: 127 });
     await Promise.all(['devbox', 'studio'].map((id) => client.call(installMachine, { id })));
     expect(releaseAssets.downloads).toHaveLength(1);
     expect(ssh.uploads.map(({ target }) => target).toSorted()).toEqual(['bee@devbox', 'bee@studio']);
   });
   it('keeps the release it downloaded, and still lets the next machine download its own', async () => {
     const { client, releaseAssets, ssh } = await serverWithNoBinary();
-    ssh.reply(fetchCommand, { code: 127 });
+    ssh.reply(FetchCommand, { code: 127 });
     await client.call(installMachine, { id: 'devbox' });
     await client.call(installMachine, { id: 'devbox' });
     expect(releaseAssets.downloads).toHaveLength(1);
     expect(ssh.uploads).toHaveLength(2);
-    ssh.reply(fetchCommand, { code: 0 });
+    ssh.reply(FetchCommand, { code: 0 });
     await client.call(installMachine, { id: 'devbox' });
     expect(ssh.uploads).toHaveLength(2);
   });
@@ -344,7 +385,7 @@ describe('getting the binary a machine needs', () => {
   });
   it('tries again after a failed download', async () => {
     const { client, releaseAssets, ssh } = await serverWithNoBinary();
-    ssh.reply(fetchCommand, { code: 127 });
+    ssh.reply(FetchCommand, { code: 127 });
     releaseAssets.downloadFailure = 'it timed out';
     await expect(client.call(installMachine, { id: 'devbox' })).rejects.toMatchObject({ message: 'it timed out' });
     releaseAssets.downloadFailure = undefined;
@@ -352,24 +393,24 @@ describe('getting the binary a machine needs', () => {
   });
   it('downloads nothing here when the connection drops during the download there', async () => {
     const { client, releaseAssets, ssh } = await serverWithNoBinary();
-    ssh.reply(fetchCommand, { code: 255 });
+    ssh.reply(FetchCommand, { code: 255 });
     await expect(client.call(installMachine, { id: 'devbox' })).rejects.toMatchObject({
       code: 'machineUnreachable',
       message: 'Lost the connection to devbox.',
     });
     expect(releaseAssets.downloads).toEqual([]);
-    expect(ssh.commands).not.toContain(activate);
+    expect(ssh.commands.some((command) => PosixActivate.test(command))).toBe(false);
   });
   it('does not reuse a binary from another version', async () => {
     const { client, fileSystem, paths, releaseAssets, ssh } = await serverWithNoBinary();
-    ssh.reply(fetchCommand, { code: 127 });
+    ssh.reply(FetchCommand, { code: 127 });
     await fileSystem.writePrivateText(`${paths.assets}/${asset}`, 'unversioned, from an old favo');
     await fileSystem.writePrivateText(`${paths.assets}/0.0.1/${asset}`, 'from an old favo');
     await client.call(installMachine, { id: 'devbox' });
     expect(releaseAssets.downloads).toHaveLength(1);
     expect(ssh.uploads.map((upload) => upload.localPath)).toEqual([Released]);
   });
-  it('surfaces a missing release and leaves the machine untouched', async () => {
+  it('surfaces a missing release after one lookup and leaves the machine untouched', async () => {
     const { client, releaseAssets, ssh } = await serverWithNoBinary();
     const { prepare } = installPlanFor('posix', uname);
     releaseAssets.failure = `Could not download ${asset}.gz (favo ${FavoVersion}): it timed out`;
@@ -377,12 +418,17 @@ describe('getting the binary a machine needs', () => {
       code: 'assetMissing',
       message: releaseAssets.failure,
     });
+    expect(releaseAssets.finds).toHaveLength(1);
+    expect(releaseAssets.downloads).toEqual([]);
     expect(ssh.uploads).toEqual([]);
     expect(ssh.commands).not.toContain(prepare);
   });
 });
 
 describe('a Windows machine', () => {
+  const WindowsActivate =
+    /^cmd\.exe \/c "\(if not exist \.favo\\bin\\favo\.exe\.new\.[\da-f-]+ exit \/b 1\) && .*favo\.exe --version"$/;
+
   async function serverWithWindows() {
     const server = createTestServer();
     server.ssh.reply('uname -sm', { code: 1, stderr: "'uname' is not recognized" });
@@ -401,13 +447,13 @@ describe('a Windows machine', () => {
   it('gets the Windows binary', async () => {
     const { client, ssh } = await serverWithWindows();
     await client.call(addMachine, { target: 'bee@winbox' });
-    ssh.reply(installPlanFor('windows', '').activate, { stdout: 'moved\r\n0.1.0\r\n' });
+    ssh.reply(WindowsActivate, { stdout: 'moved\r\n0.1.0\r\n' });
     expect(await client.call(installMachine, { id: 'winbox' })).toEqual({ version: '0.1.0' });
     expect(ssh.uploads).toEqual([
       {
         target: 'bee@winbox',
         localPath: `${VersionedAssets}/favo-windows-x64.exe`,
-        remotePath: '.favo/bin/favo.exe.new',
+        remotePath: expect.stringMatching(/^\.favo\/bin\/favo\.exe\.new\.[\da-f-]+$/),
         isCompressed: true,
       },
     ]);
@@ -418,7 +464,7 @@ describe('a Windows machine', () => {
     await fileSystem.unlink(`${VersionedAssets}/favo-windows-x64.exe`);
     await client.call(addMachine, { target: 'bee@winbox' });
     ssh.commands.length = 0;
-    ssh.reply(installPlanFor('windows', '').activate, { stdout: '0.1.0' });
+    ssh.reply(WindowsActivate, { stdout: '0.1.0' });
     await client.call(installMachine, { id: 'winbox' });
     expect(releaseAssets.downloads.map(({ destination }) => destination)).toEqual([released]);
     expect(ssh.uploads.map(({ localPath }) => localPath)).toEqual([released]);
@@ -428,7 +474,7 @@ describe('a Windows machine', () => {
     const { client, ssh } = await serverWithWindows();
     await client.call(addMachine, { target: 'bee@winbox' });
     ssh.commands.length = 0;
-    ssh.reply(installPlanFor('windows', '').activate, { stdout: '0.1.0' });
+    ssh.reply(WindowsActivate, { stdout: '0.1.0' });
     await client.call(installMachine, { id: 'winbox' });
     expect(ssh.commands.join(' ')).not.toMatch(/uname|mkdir -p|chmod|ln -sf/);
   });

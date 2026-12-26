@@ -7,7 +7,7 @@ import { provisionSeat } from '@favo/contracts/rpc/seats/provision-seat';
 import { recordThread } from '@favo/contracts/rpc/threads/record-thread';
 import { LoginState } from '@favo/contracts/rpc/views';
 import { FavoVersion } from '@favo/contracts/version';
-import { fetchCommandFor, installPlanFor } from '@favo/domain/machines/remote-commands';
+import { ProbeCommands } from '@favo/domain/machines/remote-commands';
 import type { TerminalPlan } from '@favo/domain/terminal/terminal-plan';
 import { BuiltInThemes } from '@favo/domain/themes/built-in-themes';
 import { publishedAssetOf } from '@favo/server/modules/machines/gateways/scripted.release-assets';
@@ -18,7 +18,9 @@ import { createPaint } from '@/paint';
 import { parseCommand } from '@/parse-command';
 import { runCommand } from '@/run-command';
 
-const FetchCommand = fetchCommandFor(publishedAssetOf('favo-linux-x64', FavoVersion));
+const Release = publishedAssetOf('favo-linux-x64', FavoVersion);
+const FetchCommand = new RegExp(`^sh -c 'cd ~/\\.favo/bin && fetched=favo\\.fetch\\.\\$\\$ && .*${Release.sha256}`);
+const PosixActivate = /~\/\.favo\/bin\/favo --version$/;
 
 function harness(server = createTestServer(), isPainted = false) {
   const lines: string[] = [];
@@ -404,10 +406,10 @@ describe('commands', () => {
   });
   it('adds a machine and installs favo on it in one step', async () => {
     const { run, lines, ssh } = harness();
-    ssh.reply('uname -sm', { stdout: 'Linux x86_64' });
-    ssh.reply(installPlanFor('posix', 'Linux x86_64').activate, { stdout: '0.1.0' });
+    ssh.reply(ProbeCommands.posixInstall, { stdout: 'Linux x86_64' });
+    ssh.reply(PosixActivate, { stdout: '0.1.0' });
     await run('machine', 'add', 'bee@devbox');
-    expect(ssh.commands).toContain(FetchCommand);
+    expect(ssh.commands.some((command) => FetchCommand.test(command))).toBe(true);
     expect(lines.at(-1)).toContain('running on devbox');
   });
   it('flags a machine on an older favo and updates every one that is behind', async () => {
@@ -430,10 +432,10 @@ describe('commands', () => {
     });
     await mac.run('machine', 'list');
     expect(mac.lines.join('\n')).toContain('online · older favo 0.0.1');
-    mac.ssh.reply('uname -sm', { stdout: 'Linux x86_64' });
-    mac.ssh.reply(installPlanFor('posix', 'Linux x86_64').activate, { stdout: '0.1.0' });
+    mac.ssh.reply(ProbeCommands.posixInstall, { stdout: 'Linux x86_64' });
+    mac.ssh.reply(PosixActivate, { stdout: '0.1.0' });
     expect(await mac.run('machine', 'update')).toBe(0);
-    expect(mac.ssh.commands).toContain(FetchCommand);
+    expect(mac.ssh.commands.some((command) => FetchCommand.test(command))).toBe(true);
     expect(mac.lines.at(-1)).toContain('favo 0.1.0 is running on devbox.');
   });
   it('says so when every machine is up to date', async () => {

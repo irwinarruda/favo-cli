@@ -5,7 +5,7 @@ import { addMachine } from '@favo/contracts/rpc/machines/add-machine';
 import { listProviderVersions } from '@favo/contracts/rpc/updates/list-provider-versions';
 import { FavoVersion } from '@favo/contracts/version';
 import { HookVersions } from '@favo/domain/hooks/provider-hook';
-import { installPlanFor } from '@favo/domain/machines/remote-commands';
+import { ProbeCommands } from '@favo/domain/machines/remote-commands';
 import { decodeArguments, type TerminalPlan } from '@favo/domain/terminal/terminal-plan';
 import { BuiltInThemes } from '@favo/domain/themes/built-in-themes';
 import { ProviderRunRepository } from '@favo/server/modules/providers/repositories/provider-run.repository';
@@ -92,8 +92,8 @@ async function withMachine(server: Awaited<ReturnType<typeof updater>>, version:
     remoteAt(() => (isUploaded() ? FavoVersion : version))
   );
   await server.fileSystem.writePrivateText(`${server.paths.versionedAssets}/favo-linux-x64`, 'binary');
-  server.ssh.reply('uname -sm', { stdout: 'Linux x86_64' });
-  server.ssh.reply(installPlanFor('posix', 'Linux x86_64').activate, { stdout: '0.5.0' });
+  server.ssh.reply(ProbeCommands.posixInstall, { stdout: 'Linux x86_64' });
+  server.ssh.reply(/~\/\.favo\/bin\/favo --version$/, { stdout: '0.5.0' });
 }
 
 describe('favo update, on this computer', () => {
@@ -311,7 +311,7 @@ describe('favo update, across machines', () => {
     const server = await updater();
     await server.client.call(addMachine, { target: 'bee@devbox' });
     server.remotes.connect('devbox', remoteAt('0.0.1'));
-    server.ssh.reply('uname -sm', { code: 255 });
+    server.ssh.reply(ProbeCommands.posixInstall, { code: 255 });
     expect(await server.run('update', '--machine', 'devbox')).toBe(1);
     expect(server.plans).toEqual([]);
     expect(server.text()).toContain('devbox: Could not reach devbox.');

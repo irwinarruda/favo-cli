@@ -3,7 +3,13 @@ import { listHooks } from '@favo/contracts/rpc/hooks/list-hooks';
 import { refreshHooks } from '@favo/contracts/rpc/hooks/refresh-hooks';
 import { HookState } from '@favo/domain/hooks/provider-hook';
 import { RemoteSystem, SshFailureCode, versionFrom } from '@favo/domain/machines/machine';
-import { fetchCommandFor, installPlanFor, isOnSameNetwork, ProbeCommands } from '@favo/domain/machines/remote-commands';
+import {
+  fetchCommandFor,
+  installPlanFor,
+  isOnSameNetwork,
+  ProbeCommands,
+  parsePosixProbe,
+} from '@favo/domain/machines/remote-commands';
 import { assertDomain, DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { EntryKind } from '@favo/domain/sharing/shared-item';
 import type { HooksService } from '@/modules/accounts/services/hooks.service';
@@ -17,6 +23,7 @@ import type { FavoPaths } from '@/shared/config/favo-paths';
 const FetchTimeoutMs = 300_000;
 
 export class InstallerService {
+  private readonly releases = new Map<string, Promise<{ url: string; sha256: string }>>();
   private readonly downloads = new Map<string, Promise<string>>();
 
   constructor(
@@ -34,17 +41,17 @@ export class InstallerService {
     const machine = await this.machines.requireRemote(id);
     const target = machine.target!;
     const system = machine.system ?? RemoteSystem.posix;
-    const probes = system === RemoteSystem.posix ? [ProbeCommands.posix, ProbeCommands.connection] : [];
-    const [uname, connection] = await Promise.all(probes.map((command) => this.ssh.exec(target, command)));
-    const isNearby = isOnSameNetwork(connection?.stdout ?? '');
+    const probe = system === RemoteSystem.posix ? await this.ssh.exec(target, ProbeCommands.posixInstall) : undefined;
     assertDomain(
-      uname?.code !== SshFailureCode,
+      probe?.code !== SshFailureCode,
       DomainErrorCode.machineUnreachable,
       `Could not reach ${machine.name}.`
     );
-    const plan = installPlanFor(system, uname?.stdout ?? '');
+    const { uname, connection } = parsePosixProbe(probe?.stdout ?? '');
+    const isNearby = isOnSameNetwork(connection);
+    const plan = installPlanFor(system, uname, crypto.randomUUID());
     const canFetch = system === RemoteSystem.posix && !isNearby;
-    const fetchCommand = canFetch ? await this.fetchCommandOf(plan.assetName) : undefined;
+    const fetchCommand = canFetch ? await this.fetchCommandOf(plan.assetName, plan.stagedName) : undefined;
     const binary = fetchCommand ? undefined : await this.binaryOf(plan.assetName);
     const hooksStep = await this.hooksStepFor(id);
     await this.ssh.exec(target, plan.prepare);
@@ -57,24 +64,40 @@ export class InstallerService {
     if (fetched?.code !== 0) {
       const localPath = binary ?? (await this.binaryOf(plan.assetName));
       const upload = await this.ssh.upload(target, localPath, plan.stagedPath, !isNearby);
-      assertDomain(upload.code === 0, DomainErrorCode.machineUnreachable, `Upload to ${machine.name} failed.`);
+      if (upload.code !== 0) {
+        if (upload.code !== SshFailureCode) await this.ssh.exec(target, plan.cleanup).catch(() => undefined);
+        throw new DomainError(DomainErrorCode.machineUnreachable, `Upload to ${machine.name} failed.`);
+      }
     }
     this.remotes.close(id);
     const activate = await this.ssh.exec(target, plan.activate);
     const version = versionFrom(activate.stdout);
-    assertDomain(version, DomainErrorCode.machineUnreachable, `favo did not start on ${machine.name}.`);
+    if (!version) {
+      if (activate.code !== SshFailureCode) await this.ssh.exec(target, plan.cleanup).catch(() => undefined);
+      throw new DomainError(DomainErrorCode.machineUnreachable, `favo did not start on ${machine.name}.`);
+    }
     if (hooksStep) await this.machines.forward(this.request(hooksStep, id)).catch(() => undefined);
     return { version };
   }
 
-  private async fetchCommandOf(assetName: string) {
+  private async fetchCommandOf(assetName: string, stagedName: string) {
     try {
       if (await this.hasLocalBuild(assetName)) return undefined;
-      return fetchCommandFor(await this.releaseAssets.find(assetName, this.version));
+      return fetchCommandFor(await this.releaseOf(assetName), stagedName);
     } catch (error) {
       if (!(error instanceof DomainError)) throw error;
+      const hasCached = !(await this.isMissing(this.releasedBuildOf(assetName))) || this.downloads.has(assetName);
+      if (!hasCached) throw error;
       return undefined;
     }
+  }
+
+  private releaseOf(assetName: string) {
+    const running = this.releases.get(assetName);
+    if (running) return running;
+    const lookup = this.releaseAssets.find(assetName, this.version).finally(() => this.releases.delete(assetName));
+    this.releases.set(assetName, lookup);
+    return lookup;
   }
 
   private async binaryOf(assetName: string) {
@@ -87,7 +110,7 @@ export class InstallerService {
   }
 
   private async downloadRelease(assetName: string) {
-    const path = `${this.paths.releasedAssets}/${assetName}`;
+    const path = this.releasedBuildOf(assetName);
     if (await this.isMissing(path)) await this.releaseAssets.download(assetName, this.version, path);
     return path;
   }
@@ -98,6 +121,10 @@ export class InstallerService {
 
   private localBuildOf(assetName: string) {
     return `${this.paths.versionedAssets}/${assetName}`;
+  }
+
+  private releasedBuildOf(assetName: string) {
+    return `${this.paths.releasedAssets}/${assetName}`;
   }
 
   private async isMissing(path: string) {

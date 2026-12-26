@@ -19,8 +19,8 @@ function serve(reply: () => Response) {
   return `http://127.0.0.1:${server.port}/favo-linux-x64.gz`;
 }
 
-async function fetchThere(url: string, sha256 = PackedSha256) {
-  const child = Bun.spawn(['/bin/sh', '-c', fetchCommandFor({ url, sha256 })], {
+async function fetchThere(url: string, sha256 = PackedSha256, stagedName = 'favo.new') {
+  const child = Bun.spawn(['/bin/sh', '-c', fetchCommandFor({ url, sha256 }, stagedName)], {
     env: { HOME: home, PATH: process.env.PATH },
     stdout: 'ignore',
     stderr: 'ignore',
@@ -62,10 +62,26 @@ describe.skipIf(isWindows)('the download a machine runs for itself', () => {
     expect(await fetchThere(serve(cut))).not.toBe(0);
     expect(readdirSync(bin)).toEqual(['favo']);
   });
-  it('survives two downloads at once', async () => {
+  it('survives two downloads at once into their own staged names', async () => {
     const url = serve(() => new Response(Packed));
-    expect(await Promise.all([fetchThere(url), fetchThere(url)])).toEqual([0, 0]);
-    expect(readFileSync(`${bin}/favo.new`)).toEqual(Binary);
-    expect(readdirSync(bin).toSorted()).toEqual(['favo', 'favo.new']);
+    expect(
+      await Promise.all([fetchThere(url, PackedSha256, 'favo.new.a'), fetchThere(url, PackedSha256, 'favo.new.b')])
+    ).toEqual([0, 0]);
+    expect(readFileSync(`${bin}/favo.new.a`)).toEqual(Binary);
+    expect(readFileSync(`${bin}/favo.new.b`)).toEqual(Binary);
+    expect(readdirSync(bin).toSorted()).toEqual(['favo', 'favo.new.a', 'favo.new.b']);
+  });
+  it('cleans up temporary files when the shell is terminated mid-download', async () => {
+    const command = fetchCommandFor({ url: 'http://127.0.0.1:1/unused.gz', sha256: PackedSha256 }).replace(
+      /curl [^&]+/,
+      'touch $fetched.gz && kill -TERM $$'
+    );
+    const child = Bun.spawn(['/bin/sh', '-c', command], {
+      env: { HOME: home, PATH: process.env.PATH },
+      stdout: 'ignore',
+      stderr: 'ignore',
+    });
+    expect(await child.exited).not.toBe(0);
+    expect(readdirSync(bin)).toEqual(['favo']);
   });
 });

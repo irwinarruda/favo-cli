@@ -5,6 +5,7 @@ import {
   installPlanFor,
   isOnSameNetwork,
   ProbeCommands,
+  parsePosixProbe,
 } from '#domain/machines/remote-commands';
 
 describe('detectRemoteSystem', () => {
@@ -26,6 +27,14 @@ describe('ProbeCommands', () => {
     expect(ProbeCommands.windows).toBe('cmd.exe /c ver');
     expect(installPlanFor('windows', '').prepare).not.toStartWith('cmd /c');
     expect(installPlanFor('windows', '').activate).not.toStartWith('cmd /c');
+  });
+  it('asks for the platform and connection in one shell-safe command', () => {
+    expect(ProbeCommands.posixInstall).toMatch(/^sh -c '[^']+'$/);
+    expect(parsePosixProbe('Linux x86_64\n192.168.1.20 52144 192.168.1.30 22\n')).toEqual({
+      uname: 'Linux x86_64',
+      connection: '192.168.1.20 52144 192.168.1.30 22',
+    });
+    expect(parsePosixProbe('Darwin arm64\r\n')).toEqual({ uname: 'Darwin arm64', connection: '' });
   });
 });
 
@@ -55,29 +64,36 @@ describe('isOnSameNetwork', () => {
 });
 
 describe('installPlanFor', () => {
-  it('keeps the Unix steps', () => {
-    const plan = installPlanFor('posix', 'Linux x86_64');
+  it('keeps the Unix steps and gives each install its own staged name', () => {
+    const plan = installPlanFor('posix', 'Linux x86_64', 'run-1');
     expect(plan.assetName).toBe('favo-linux-x64');
-    expect(plan.stagedPath).toBe('.favo/bin/favo.new');
+    expect(plan.stagedName).toBe('favo.new.run-1');
+    expect(plan.stagedPath).toBe('.favo/bin/favo.new.run-1');
+    expect(plan.activate).toContain('favo.new.run-1');
     expect(plan.activate).toContain('ln -sf');
+    expect(plan.cleanup).toBe('rm -f ~/.favo/bin/favo.new.run-1');
   });
   it('uses the Windows binary and cmd', () => {
-    const plan = installPlanFor('windows', '');
+    const plan = installPlanFor('windows', '', 'run-2');
     expect(plan.assetName).toBe('favo-windows-x64.exe');
-    expect(plan.stagedPath).toBe('.favo/bin/favo.exe.new');
+    expect(plan.stagedName).toBe('favo.exe.new.run-2');
+    expect(plan.stagedPath).toBe('.favo/bin/favo.exe.new.run-2');
     expect(plan.prepare).toStartWith('cmd.exe /c');
+    expect(plan.cleanup).toContain('favo.exe.new.run-2');
   });
-  it('moves a running favo.exe aside, because Windows cannot overwrite it', () => {
-    const { activate } = installPlanFor('windows', '');
+  it('checks the staged file before moving a running favo.exe aside, because Windows cannot overwrite it', () => {
+    const { activate } = installPlanFor('windows', '', 'run-2');
+    const guardAt = activate.indexOf('if not exist .favo\\bin\\favo.exe.new.run-2 exit /b 1');
     const asideAt = activate.indexOf('favo.exe.old >nul');
-    const swapAt = activate.indexOf('favo.exe.new .favo');
-    expect(asideAt).toBeGreaterThan(0);
+    const swapAt = activate.indexOf('favo.exe.new.run-2 .favo');
+    expect(guardAt).toBeGreaterThan(0);
+    expect(asideAt).toBeGreaterThan(guardAt);
     expect(swapAt).toBeGreaterThan(asideAt);
   });
-  it('wraps each conditional, because cmd would swallow the rest of the line into the if', () => {
+  it('wraps each conditional and stops on failure, because cmd would swallow the rest of the line into the if', () => {
     const { activate } = installPlanFor('windows', '');
-    for (const step of activate.slice('cmd.exe /c "'.length, -1).split(' & ')) {
-      if (step.includes('if exist')) expect(step).toMatch(/^\(if exist .*\)$/);
+    for (const step of activate.slice('cmd.exe /c "'.length, -1).split(' && ')) {
+      if (step.includes('if ')) expect(step).toMatch(/^\(if .*\)$/);
     }
   });
   it('encodes the PATH change as UTF-16, as PowerShell expects', () => {
@@ -88,11 +104,11 @@ describe('installPlanFor', () => {
 });
 
 describe('fetchCommandFor', () => {
-  const command = fetchCommandFor({ url: 'https://releases.test/favo.gz', sha256: 'abc123' });
+  const command = fetchCommandFor({ url: 'https://releases.test/favo.gz', sha256: 'abc123' }, 'favo.new.run-1');
 
   it('checks the hash it was given before it unpacks or stages anything', () => {
-    const [downloadAt, checkAt, unpackAt, stageAt] = ['curl', 'echo "abc123 ', 'gzip -dc', 'favo.new'].map((step) =>
-      command.indexOf(step)
+    const [downloadAt, checkAt, unpackAt, stageAt] = ['curl', 'echo "abc123 ', 'gzip -dc', 'favo.new.run-1'].map(
+      (step) => command.indexOf(step)
     );
     expect(downloadAt).toBeGreaterThan(0);
     expect(checkAt).toBeGreaterThan(downloadAt!);
@@ -102,8 +118,10 @@ describe('fetchCommandFor', () => {
   it('is one quoted word for sh, so a login shell such as fish never reads it', () => {
     expect(command).toMatch(/^sh -c '[^']+'$/);
   });
-  it('gives up on a download that hangs', () => {
+  it('gives up on a download that hangs or runs too long, and cleans up on termination signals', () => {
     expect(command).toContain('--connect-timeout');
+    expect(command).toContain('--max-time');
     expect(command).toContain('--speed-time');
+    expect(command).toContain('HUP INT TERM');
   });
 });
