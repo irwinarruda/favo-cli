@@ -167,7 +167,9 @@ export const createTokensService: ServiceCreator<TokensService> = (set, get) => 
     const rows = Object.values(get().machineTokens).flatMap(({ usage }) => usage?.rows ?? []);
     const models = priceLookupModelsOf(rows);
     if (models.length === 0) return;
-    set({ tokenPrices: await usageRepository.readPrices(models, isFresh) });
+    const tokenPrices = await usageRepository.readPrices(models, isFresh);
+    set({ tokenPrices });
+    if (tokenPrices.isDue) set({ tokenPrices: await usageRepository.readPrices(models, true) });
   },
   toggleTokenBreakdown() {
     const isByModel = get().tokenBreakdown === TokenBreakdown.models;

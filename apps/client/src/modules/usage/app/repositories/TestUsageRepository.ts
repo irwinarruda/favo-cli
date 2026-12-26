@@ -40,6 +40,7 @@ export class TestUsageRepository implements IUsageRepository {
   async readPrices(models: string[], isFresh: boolean) {
     mockDb.priceReads.push(isFresh ? 'fresh' : 'stored');
     await mockDb.priceHold;
+    if (isFresh && mockDb.priceRefresh) mockDb.tokenPrices = await mockDb.priceRefresh;
     return { ...mockDb.tokenPrices, rates: ratesFor(mockDb.tokenPrices.rates, models) };
   }
 

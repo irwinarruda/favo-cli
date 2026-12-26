@@ -7,7 +7,9 @@ export const PriceSourceName = 'litellm';
 export const PriceSourceUrl =
   'https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json';
 export const PricesFreshForMs = 24 * 3_600_000;
+export const PricesUsableForMs = 7 * PricesFreshForMs;
 export const PricesRetryAfterMs = 10 * 60_000;
+export const PriceRefreshCommand = 'refresh-prices';
 export const NoPriceTableMessage = 'No price table yet. favo fetches it the next time this computer is online.';
 export const NotABillMessage = 'what the API would charge for these tokens, not your subscription bill';
 
@@ -30,6 +32,7 @@ export type TokenRates = z.infer<typeof TokenRates>;
 export const TokenPrices = z.strictObject({
   source: z.literal(PriceSourceName),
   fetchedAt: z.iso.datetime().optional(),
+  isDue: z.boolean().optional(),
   rates: TokenRates,
 });
 export type TokenPrices = z.infer<typeof TokenPrices>;

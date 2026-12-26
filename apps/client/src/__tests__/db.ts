@@ -381,6 +381,7 @@ export const mockDb = {
   tokenHold: undefined as Promise<void> | undefined,
   tokenKeepFailure: undefined as Error | undefined,
   priceHold: undefined as Promise<void> | undefined,
+  priceRefresh: undefined as Promise<TokenPrices> | undefined,
   tokenPrices: seedTokenPrices(),
   priceReads: [] as string[],
   usageView: DefaultUsageView as UsageView,
@@ -434,6 +435,7 @@ export const mockDb = {
     this.tokenHold = undefined;
     this.tokenKeepFailure = undefined;
     this.priceHold = undefined;
+    this.priceRefresh = undefined;
     this.tokenPrices = seedTokenPrices();
     this.priceReads = [];
     this.usageView = DefaultUsageView;

@@ -317,6 +317,28 @@ describe('favo usage --cost', () => {
     await mac.run('usage', '--cost');
     expect(mac.output()).toContain('No price table yet. favo fetches it the next time this computer is online.');
   });
+  it('prints from the prices it has, and leaves a due refresh to another favo', async () => {
+    const mac = withLogs();
+    await mac.run('usage', '--cost');
+    const today = mac.output();
+    expect(mac.processes.calls).toEqual([]);
+    mac.clock.instant = new Date(mac.clock.instant.getTime() + 25 * HourMs);
+    mac.priceSource.table = undefined;
+    for (const _run of [1, 2]) {
+      mac.lines.length = 0;
+      expect(await mac.run('usage', '--cost')).toBe(0);
+      expect(mac.output()).toBe(today);
+    }
+    expect(mac.priceSource.fetches).toBe(1);
+    expect(mac.processes.calls).toEqual([{ command: 'favo', args: ['refresh-prices'] }]);
+  });
+  it('never touches the prices for limits', async () => {
+    const mac = withLogs();
+    await mac.run('usage', '--cost');
+    mac.clock.instant = new Date(mac.clock.instant.getTime() + 25 * HourMs);
+    await mac.run('usage', '--limits');
+    expect(mac.processes.calls.some(({ args }) => args.includes('refresh-prices'))).toBe(false);
+  });
 });
 
 describe('favo usage --tokens --json', () => {
