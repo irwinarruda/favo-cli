@@ -23,7 +23,7 @@ export class GithubReleaseAssets extends ReleaseAssets {
     super();
   }
 
-  async download(assetName: string, version: string, destination: string) {
+  async find(assetName: string, version: string) {
     const packedName = `${assetName}.gz`;
     const checksums = await this.fetchFile(ChecksumsFile, version, ChecksumsTimeoutMs);
     assertDomain(
@@ -31,13 +31,19 @@ export class GithubReleaseAssets extends ReleaseAssets {
       DomainErrorCode.assetMissing,
       `favo ${version} has no published release, so there is no ${assetName} to download. From source, run: bun run build:all && bun run install:local`
     );
-    const expected = checksumOf(checksums.toString(), packedName);
-    assertDomain(expected, DomainErrorCode.assetMissing, `The favo ${version} release does not list ${packedName}.`);
+    const sha256 = checksumOf(checksums.toString(), packedName);
+    assertDomain(sha256, DomainErrorCode.assetMissing, `The favo ${version} release does not list ${packedName}.`);
+    return { url: this.urlOf(packedName, version), sha256 };
+  }
+
+  async download(assetName: string, version: string, destination: string) {
+    const packedName = `${assetName}.gz`;
+    const { sha256 } = await this.find(assetName, version);
     const packed = await this.fetchFile(packedName, version, this.assetTimeoutMs);
     assertDomain(packed, DomainErrorCode.assetMissing, `The favo ${version} release lists ${packedName} but lacks it.`);
     const actual = createHash('sha256').update(packed).digest('hex');
     assertDomain(
-      actual === expected,
+      actual === sha256,
       DomainErrorCode.assetMissing,
       `${packedName} (favo ${version}) failed its checksum.`
     );
@@ -55,10 +61,16 @@ export class GithubReleaseAssets extends ReleaseAssets {
     });
   }
 
+  private urlOf(file: string, version: string) {
+    return `${this.baseUrl}/v${version}/${file}`;
+  }
+
   private async fetchFile(file: string, version: string, timeoutMs: number) {
     try {
-      const url = `${this.baseUrl}/v${version}/${file}`;
-      const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), decompress: false });
+      const response = await fetch(this.urlOf(file, version), {
+        signal: AbortSignal.timeout(timeoutMs),
+        decompress: false,
+      });
       if (response.status === NotFoundStatus) return undefined;
       if (!response.ok) throw new Error(`the server answered ${response.status}`);
       return Buffer.from(await response.arrayBuffer());

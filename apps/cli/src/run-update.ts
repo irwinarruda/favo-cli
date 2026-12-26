@@ -91,22 +91,20 @@ export async function updateMachines(context: CommandContext) {
   const machines = await client.call(listMachines, {});
   const remotes = machines.filter(({ isLocal }) => !isLocal);
   const statuses = await Promise.all(remotes.map(({ id }) => client.call(getMachineStatus, { id })));
-  const reachable: Machine[] = [];
-  let exitCode = 0;
-  for (const [index, machine] of remotes.entries()) {
-    const status = statuses[index]!;
-    const isBehind = status.isBehind || status.state === MachineState.outdated;
-    if (!isBehind && status.state !== MachineState.online) {
-      print(`${skippedReasonOf(machine.name, status)}. Skipped.`);
-      continue;
-    }
-    if (!isBehind) {
-      reachable.push(machine);
-      continue;
-    }
-    if (await installFavoOn(context, machine)) reachable.push(machine);
-    else exitCode = 1;
-  }
+  const outcomes = await Promise.all(
+    remotes.map(async (machine, index) => {
+      const status = statuses[index]!;
+      if (status.isBehind || status.state === MachineState.outdated) {
+        const isUpdated = await installFavoOn(context, machine);
+        return { isReachable: isUpdated, hasFailed: !isUpdated };
+      }
+      const isReachable = status.state === MachineState.online;
+      if (!isReachable) print(`${skippedReasonOf(machine.name, status)}. Skipped.`);
+      return { isReachable, hasFailed: false };
+    })
+  );
+  const reachable = remotes.filter((_, index) => outcomes[index]!.isReachable);
+  const exitCode = outcomes.some(({ hasFailed }) => hasFailed) ? 1 : 0;
   const isEveryMachineCurrent = statuses.every((status) => status.state === MachineState.online && !status.isBehind);
   if (isEveryMachineCurrent) print(`Every machine runs favo ${FavoVersion}.`);
   return { exitCode, reachable };

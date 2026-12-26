@@ -35,10 +35,11 @@ export class OpenSsh extends Ssh {
     return this.processes.run({ command: 'ssh', args, timeoutMs: StopSharingTimeoutMs });
   }
 
-  upload(target: string, localPath: string, remotePath: string) {
+  upload(target: string, localPath: string, remotePath: string, isCompressed: boolean) {
+    const compression = isCompressed ? ['-C'] : [];
     return this.processes.run({
       command: 'scp',
-      args: ['-q', ...ConnectionArguments, '--', localPath, `${target}:${remotePath}`],
+      args: ['-q', ...compression, ...ConnectionArguments, '--', localPath, `${target}:${remotePath}`],
     });
   }
 }

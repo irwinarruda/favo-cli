@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'bun:test';
-import { detectRemoteSystem, installPlanFor, ProbeCommands } from '#domain/machines/remote-commands';
+import {
+  detectRemoteSystem,
+  fetchCommandFor,
+  installPlanFor,
+  isOnSameNetwork,
+  ProbeCommands,
+  parsePosixProbe,
+} from '#domain/machines/remote-commands';
 
 describe('detectRemoteSystem', () => {
   it('reads Unix from uname', () => {
@@ -21,37 +28,100 @@ describe('ProbeCommands', () => {
     expect(installPlanFor('windows', '').prepare).not.toStartWith('cmd /c');
     expect(installPlanFor('windows', '').activate).not.toStartWith('cmd /c');
   });
+  it('asks for the platform and connection in one shell-safe command', () => {
+    expect(ProbeCommands.posixInstall).toMatch(/^sh -c '[^']+'$/);
+    expect(parsePosixProbe('Linux x86_64\n192.168.1.20 52144 192.168.1.30 22\n')).toEqual({
+      uname: 'Linux x86_64',
+      connection: '192.168.1.20 52144 192.168.1.30 22',
+    });
+    expect(parsePosixProbe('Darwin arm64\r\n')).toEqual({ uname: 'Darwin arm64', connection: '' });
+  });
+});
+
+describe('isOnSameNetwork', () => {
+  it('recognizes a connection that came from a home or office network', () => {
+    for (const client of ['10.0.0.5', '172.16.0.5', '172.31.9.9', '192.168.1.20', '169.254.3.4', 'fe80::1%en0']) {
+      expect(isOnSameNetwork(`${client} 52144 192.168.1.30 22\n`)).toBe(true);
+    }
+  });
+  it('treats the internet, Tailscale and a local tunnel as another network', () => {
+    const clients = ['203.0.113.7', '172.32.0.1', '100.101.102.103', 'fd7a:115c:a1e0::1', '127.0.0.1', '::1'];
+    for (const client of clients) expect(isOnSameNetwork(`${client} 52144 10.0.0.4 22\n`)).toBe(false);
+  });
+  it('recognizes two IPv6 addresses of one network, public or private', () => {
+    expect(isOnSameNetwork('2001:db8:1:2::5 52144 2001:db8:1:2:a1b2:c3d4:e5f6:789 22\n')).toBe(true);
+    expect(isOnSameNetwork('fd00:1:2:3::5 52144 fd00:1:2:3::9 22\n')).toBe(true);
+  });
+  it('treats IPv6 addresses of two networks, and any of Tailscale, as another network', () => {
+    const tailscale = 'fd7a:115c:a1e0:ab12:4843:cd96';
+    expect(isOnSameNetwork('2001:db8:1:2::5 52144 2001:db8:1:20::9 22\n')).toBe(false);
+    expect(isOnSameNetwork('2001:db8::5 52144 2001:db8::9 22\n')).toBe(false);
+    expect(isOnSameNetwork(`${tailscale}:6240:1 52144 ${tailscale}:6240:2 22\n`)).toBe(false);
+  });
+  it('assumes another network when the machine does not say', () => {
+    expect(isOnSameNetwork('\n')).toBe(false);
+  });
 });
 
 describe('installPlanFor', () => {
-  it('keeps the Unix steps', () => {
-    const plan = installPlanFor('posix', 'Linux x86_64');
+  it('keeps the Unix steps and gives each install its own staged name', () => {
+    const plan = installPlanFor('posix', 'Linux x86_64', 'run-1');
     expect(plan.assetName).toBe('favo-linux-x64');
-    expect(plan.stagedPath).toBe('.favo/bin/favo.new');
+    expect(plan.stagedName).toBe('favo.new.run-1');
+    expect(plan.stagedPath).toBe('.favo/bin/favo.new.run-1');
+    expect(plan.activate).toContain('favo.new.run-1');
     expect(plan.activate).toContain('ln -sf');
+    expect(plan.cleanup).toBe('rm -f ~/.favo/bin/favo.new.run-1');
   });
   it('uses the Windows binary and cmd', () => {
-    const plan = installPlanFor('windows', '');
+    const plan = installPlanFor('windows', '', 'run-2');
     expect(plan.assetName).toBe('favo-windows-x64.exe');
-    expect(plan.stagedPath).toBe('.favo/bin/favo.exe.new');
+    expect(plan.stagedName).toBe('favo.exe.new.run-2');
+    expect(plan.stagedPath).toBe('.favo/bin/favo.exe.new.run-2');
     expect(plan.prepare).toStartWith('cmd.exe /c');
+    expect(plan.cleanup).toContain('favo.exe.new.run-2');
   });
-  it('moves a running favo.exe aside, because Windows cannot overwrite it', () => {
-    const { activate } = installPlanFor('windows', '');
+  it('checks the staged file before moving a running favo.exe aside, because Windows cannot overwrite it', () => {
+    const { activate } = installPlanFor('windows', '', 'run-2');
+    const guardAt = activate.indexOf('if not exist .favo\\bin\\favo.exe.new.run-2 exit /b 1');
     const asideAt = activate.indexOf('favo.exe.old >nul');
-    const swapAt = activate.indexOf('favo.exe.new .favo');
-    expect(asideAt).toBeGreaterThan(0);
+    const swapAt = activate.indexOf('favo.exe.new.run-2 .favo');
+    expect(guardAt).toBeGreaterThan(0);
+    expect(asideAt).toBeGreaterThan(guardAt);
     expect(swapAt).toBeGreaterThan(asideAt);
   });
-  it('wraps each conditional, because cmd would swallow the rest of the line into the if', () => {
+  it('wraps each conditional and stops on failure, because cmd would swallow the rest of the line into the if', () => {
     const { activate } = installPlanFor('windows', '');
-    for (const step of activate.slice('cmd.exe /c "'.length, -1).split(' & ')) {
-      if (step.includes('if exist')) expect(step).toMatch(/^\(if exist .*\)$/);
+    for (const step of activate.slice('cmd.exe /c "'.length, -1).split(' && ')) {
+      if (step.includes('if ')) expect(step).toMatch(/^\(if .*\)$/);
     }
   });
   it('encodes the PATH change as UTF-16, as PowerShell expects', () => {
     const [, encoded] = /-EncodedCommand (\S+)/.exec(installPlanFor('windows', '').activate)!;
     const bytes = Uint8Array.from(atob(encoded!), (character) => character.charCodeAt(0));
     expect(new TextDecoder('utf-16le').decode(bytes)).toContain("GetEnvironmentVariable('Path', 'User')");
+  });
+});
+
+describe('fetchCommandFor', () => {
+  const command = fetchCommandFor({ url: 'https://releases.test/favo.gz', sha256: 'abc123' }, 'favo.new.run-1');
+
+  it('checks the hash it was given before it unpacks or stages anything', () => {
+    const [downloadAt, checkAt, unpackAt, stageAt] = ['curl', 'echo "abc123 ', 'gzip -dc', 'favo.new.run-1'].map(
+      (step) => command.indexOf(step)
+    );
+    expect(downloadAt).toBeGreaterThan(0);
+    expect(checkAt).toBeGreaterThan(downloadAt!);
+    expect(unpackAt).toBeGreaterThan(checkAt!);
+    expect(stageAt).toBeGreaterThan(unpackAt!);
+  });
+  it('is one quoted word for sh, so a login shell such as fish never reads it', () => {
+    expect(command).toMatch(/^sh -c '[^']+'$/);
+  });
+  it('gives up on a download that hangs or runs too long, and cleans up on termination signals', () => {
+    expect(command).toContain('--connect-timeout');
+    expect(command).toContain('--max-time');
+    expect(command).toContain('--speed-time');
+    expect(command).toContain('HUP INT TERM');
   });
 });
