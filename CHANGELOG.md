@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- The comb no longer freezes for several seconds while a very large fleet loads, around 400 seats. Each answer now redraws only its own row, so a smaller fleet uses less CPU while it loads too.
 - `favo usage --tokens` and `--cost`, and the Tokens and Cost pages, no longer wait up to 20 seconds on a slow or blocked connection when favo already has prices from the last week. It shows those at once and fetches the new ones in the background. While it has prices to show, a download that failed is not tried again for ten minutes, unless you press `r` on the page.
 - A shell opened with `S` on another machine no longer garbles what you type, and `clear` works there, when your terminal is one that machine has never heard of, such as Ghostty or Kitty. favo now introduces it as `xterm-256color`, which every machine knows.
 - `clear` now clears the screen in a Windows command prompt opened with `S`.

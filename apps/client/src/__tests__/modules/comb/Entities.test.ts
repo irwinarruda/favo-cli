@@ -112,6 +112,16 @@ describe('Account', () => {
     expect(account.signedInCount).toBe(1);
     expect(account.withHiddenProviders([]).signedInCount).toBe(2);
   });
+  test('stays the same object when another cell holds the seat, and is a new one when it holds it', () => {
+    const account = Account.fromJSON('local', accountOf('/Users/bee', 'work'));
+    const signIn = (seat: Seat) => seat.withStatus({ login: 'signedIn', problems: 0 });
+    expect(account.withSeat('seat:local/personal/claude', signIn)).toBe(account);
+    const answered = account.withSeat('seat:local/work/claude', signIn);
+    expect(answered).not.toBe(account);
+    expect(answered.seats[0]).not.toBe(account.seats[0]);
+    expect(answered.seats[0]?.isSignedIn).toBe(true);
+    expect(answered.seats[1]).toBe(account.seats[1]);
+  });
 });
 
 describe('shortPath', () => {
