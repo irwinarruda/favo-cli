@@ -145,7 +145,17 @@ export function createServer(gateways: ServerGateways, options: ServerOptions) {
     host,
     FavoVersion
   );
-  const installer = new InstallerService(machines, ssh, remotes, releaseAssets, hooks, fileSystem, paths, FavoVersion);
+  const installer = new InstallerService(
+    machines,
+    ssh,
+    remotes,
+    tailscale,
+    releaseAssets,
+    hooks,
+    fileSystem,
+    paths,
+    FavoVersion
+  );
   const directories = new DirectoriesService(fileSystem, paths, host);
   const providerRuns = new ProviderRunRepository(fileSystem, processes, paths);
   const providerUpdates = new ProviderUpdatesService(

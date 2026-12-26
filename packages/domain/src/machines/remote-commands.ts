@@ -3,9 +3,10 @@ import { assetNameFor, RemoteSystem, WindowsAsset } from '#domain/machines/machi
 const PosixBin = '.favo/bin';
 const WindowsBin = '.favo\\bin';
 const LocalNetworkAddress = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.|fe80:)/i;
-const Ipv6NetworkOutsideTailscale = /^(?!fd7a:115c:a1e0:)(?:[\da-f]+:){4}/i;
+const TailscaleAddress = /^(?:100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|fd7a:115c:a1e0:)/i;
+const Ipv6Network = /^(?:[\da-f]+:){4}/i;
 const FetchConnectSeconds = 10;
-const FetchMaxSeconds = 280;
+const FetchMaxSeconds = 240;
 const SlowestFetchBytesPerSecond = 160_000;
 const SlowFetchSeconds = 20;
 
@@ -14,6 +15,7 @@ export const ProbeCommands = {
   posix: 'uname -sm',
   posixInstall: 'sh -c \'uname -sm && echo "$SSH_CONNECTION"\'',
   windows: 'cmd.exe /c ver',
+  windowsInstall: 'cmd.exe /c echo %SSH_CONNECTION%',
 };
 
 export function detectRemoteSystem(input: { uname: string; ver: string }) {
@@ -26,26 +28,36 @@ export function parsePosixProbe(stdout: string) {
   return { uname, connection };
 }
 
-export function isOnSameNetwork(sshConnection: string) {
-  const [client = '', , machine = ''] = sshConnection.trim().split(/\s+/);
-  const ipv6Network = client.match(Ipv6NetworkOutsideTailscale)?.[0];
+export function tailscaleAddressOf(sshConnection: string) {
+  const { machine } = endsOf(sshConnection);
+  return TailscaleAddress.test(machine) ? machine : undefined;
+}
+
+export function isOnSameNetwork(sshConnection: string, tailscaleRoute = '') {
+  const { client, machine } = endsOf(sshConnection);
+  if (TailscaleAddress.test(client)) return LocalNetworkAddress.test(tailscaleRoute);
+  const ipv6Network = client.match(Ipv6Network)?.[0];
   return LocalNetworkAddress.test(client) || (ipv6Network !== undefined && machine.startsWith(ipv6Network));
 }
 
-export function installPlanFor(system: RemoteSystem, uname: string, stage = '') {
-  const suffix = stage ? `.${stage}` : '';
+function endsOf(sshConnection: string) {
+  const [client = '', , machine = ''] = sshConnection.trim().split(/\s+/);
+  return { client, machine };
+}
+
+export function installPlanFor(system: RemoteSystem, uname: string, machineId: string) {
+  const suffix = machineId.replace(/[^\w-]/g, '');
   if (system === RemoteSystem.windows) {
-    const stagedName = `favo.exe.new${suffix}`;
+    const stagedName = `favo.exe.new.${suffix}`;
     return {
       assetName: WindowsAsset,
       prepare: `cmd.exe /c "if not exist ${WindowsBin} mkdir ${WindowsBin}"`,
       stagedName,
       stagedPath: `${PosixBin}/${stagedName}`,
       activate: windowsActivation(stagedName),
-      cleanup: `cmd.exe /c "if exist ${WindowsBin}\\${stagedName} del /q ${WindowsBin}\\${stagedName}"`,
     };
   }
-  const stagedName = `favo.new${suffix}`;
+  const stagedName = `favo.new.${suffix}`;
   return {
     assetName: assetNameFor(uname),
     prepare: `mkdir -p ~/${PosixBin}`,
@@ -58,11 +70,10 @@ export function installPlanFor(system: RemoteSystem, uname: string, stage = '') 
       `ln -sf ~/${PosixBin}/favo ~/.local/bin/favo`,
       `~/${PosixBin}/favo --version`,
     ].join(' && '),
-    cleanup: `rm -f ~/${PosixBin}/${stagedName}`,
   };
 }
 
-export function fetchCommandFor(release: { url: string; sha256: string }, stagedName = 'favo.new') {
+export function fetchCommandFor(release: { url: string; sha256: string }, stagedName: string) {
   const limits = [
     `--connect-timeout ${FetchConnectSeconds}`,
     `--max-time ${FetchMaxSeconds}`,
@@ -84,14 +95,12 @@ export function fetchCommandFor(release: { url: string; sha256: string }, staged
 
 function windowsActivation(stagedName: string) {
   const steps = [
-    `(if not exist ${WindowsBin}\\${stagedName} exit /b 1)`,
+    `powershell -NoProfile -EncodedCommand ${encodePowerShell(AddToUserPath)}`,
     `(if exist ${WindowsBin}\\favo.exe.old del /q ${WindowsBin}\\favo.exe.old)`,
     `(if exist ${WindowsBin}\\favo.exe move /y ${WindowsBin}\\favo.exe ${WindowsBin}\\favo.exe.old >nul)`,
-    `move /y ${WindowsBin}\\${stagedName} ${WindowsBin}\\favo.exe >nul`,
-    `powershell -NoProfile -EncodedCommand ${encodePowerShell(AddToUserPath)}`,
-    `${WindowsBin}\\favo.exe --version`,
+    `move /y ${WindowsBin}\\${stagedName} ${WindowsBin}\\favo.exe >nul && ${WindowsBin}\\favo.exe --version`,
   ];
-  return `cmd.exe /c "${steps.join(' && ')}"`;
+  return `cmd.exe /c "${steps.join(' & ')}"`;
 }
 
 const AddToUserPath = [
