@@ -7,6 +7,7 @@ const NoFolderAutoload = [
   '--no-compile-autoload-tsconfig',
   '--no-compile-autoload-package-json',
 ];
+const FastStart = ['--production', '--splitting', '--format=esm'];
 const NoMuslLibrary = '--define=process.env.OPENTUI_LIBC="glibc"';
 const isAll = process.argv.includes('--all');
 const isForRunningBun = process.argv.includes('--running-bun');
@@ -15,6 +16,7 @@ const hostSystem = process.platform === 'win32' ? 'windows' : process.platform;
 const hostTarget = `${hostSystem}-${process.arch}`;
 const extensionOf = (target: string) => (target.startsWith('windows') ? '.exe' : '');
 const bunTargetOf = (target: string) => (target.endsWith('-x64') ? `bun-${target}-baseline` : `bun-${target}`);
+const hasBytecodeCrash = (target: string) => hostSystem === 'windows' || target.startsWith('windows');
 const runtimeOf = (target: string) => (isForRunningBun ? [] : [`--target=${bunTargetOf(target)}`]);
 const targets = isAll ? Targets : [hostTarget];
 const unsigned: string[] = [];
@@ -22,8 +24,9 @@ const unsigned: string[] = [];
 await $`mkdir -p dist`;
 for (const target of targets) {
   const outfile = `dist/favo-${target}${extensionOf(target)}`;
+  const fastStart = hasBytecodeCrash(target) ? FastStart : [...FastStart, '--bytecode'];
   const compiled =
-    await $`${process.execPath} build --compile ${NoFolderAutoload} ${NoMuslLibrary} ${runtimeOf(target)} --outfile=${outfile} apps/cli/src/main.ts`
+    await $`${process.execPath} build --compile ${NoFolderAutoload} ${NoMuslLibrary} ${fastStart} ${runtimeOf(target)} --outfile=${outfile} apps/cli/src/main.ts`
       .quiet()
       .nothrow();
   if (compiled.exitCode !== 0) {

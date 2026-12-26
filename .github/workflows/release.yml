@@ -268,7 +268,7 @@ jobs:
           fi
 
       # The released binary itself, then through the launcher on a fresh download.
-      - name: Check favo ignores the folder it starts in
+      - name: Check favo ignores the folder it starts in, and opens the comb
         env:
           FAVO_HOME: ${{ runner.temp }}/favo-smoke-home
         run: |
@@ -278,6 +278,8 @@ jobs:
           fi
           bash .github/scripts/check-no-autoload.sh "${binary}"
           bash .github/scripts/check-no-autoload.sh node "${GITHUB_WORKSPACE}/apps/npm/bin/favo.mjs"
+          npm install --prefix .github/scripts --no-save --no-audit --no-fund --ignore-scripts @lydell/node-pty@1.1.0
+          node .github/scripts/open-comb.mjs "${binary}"
 
   # npm comes last because it is the one step that can't be taken back: a version
   # number is spent for good once published. By now the launcher it ships has
@@ -360,7 +362,7 @@ jobs:
           path: release
 
       # A manual re-run rebuilds, but a published release keeps the files it has,
-      # and a build is only identical if nothing about it changed. Hashes that
+      # and Bun's bytecode comes out different in every build. Hashes that
       # disagree with the release would make the package reject every download,
       # on a version number npm will never give back, so that stops here.
       - name: Check this run's hashes match the published release
