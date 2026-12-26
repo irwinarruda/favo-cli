@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   HookBlockReason,
   HookState,
-  HookVersion,
+  HookVersions,
   hookBlockReasonOf,
   hookCommandOf,
   hookPathOf,
@@ -35,9 +35,32 @@ describe('the hook command', () => {
   it('stays quiet and succeeds whatever favo does', () => {
     expect(hookCommandOf(ProviderId.claude, false)).toContain('>/dev/null 2>&1 || true');
   });
-  it('gives Antigravity the empty answer it expects, even with favo gone', () => {
-    expect(hookCommandOf(ProviderId.antigravity, false)).toContain('|| true; echo {}');
-    expect(decodedScript(hookCommandOf(ProviderId.antigravity, true))).toContain("Write-Output '{}'");
+  it('gives Antigravity the empty answer it expects, outside every condition', () => {
+    expect(hookCommandOf(ProviderId.antigravity, false)).toEndWith("; }; echo {}' favo-hook:antigravity:2");
+    expect(decodedScript(hookCommandOf(ProviderId.antigravity, true))).toContain("}; '{}'; exit 0 #");
+  });
+  it('keeps PowerShell from printing its progress next to the Antigravity answer', () => {
+    expect(decodedScript(hookCommandOf(ProviderId.antigravity, true))).toStartWith(
+      "$ProgressPreference = 'SilentlyContinue'; "
+    );
+  });
+  it('starts favo for Antigravity only on the first model call of a turn', () => {
+    expect(hookCommandOf(ProviderId.antigravity, false)).toContain(
+      'case "$payload" in *\\"invocationNum\\":[1-9]*) ;; *) printf %s "$payload" | "$'
+    );
+    expect(decodedScript(hookCommandOf(ProviderId.antigravity, true))).toContain(
+      `$payload = @($input); if (-not ($payload -match '"invocationNum":[1-9]')) { try { $payload | & $favo hook agy `
+    );
+  });
+  it('never changes for Claude Code and Codex, because Codex asks every seat to trust a changed hook again', () => {
+    for (const provider of [ProviderId.claude, ProviderId.codex]) {
+      expect(hookCommandOf(provider, false)).toBe(
+        `sh -c '[ -z "$FAVO_ACCOUNT" ] || "\${FAVO_BIN:-favo}" hook ${provider} "$PPID" >/dev/null 2>&1 || true' favo-hook:${provider}:1`
+      );
+      expect(decodedScript(hookCommandOf(provider, true))).toBe(
+        `$OutputEncoding = [Console]::InputEncoding; if ($env:FAVO_ACCOUNT) { $favo = if ($env:FAVO_BIN) { $env:FAVO_BIN } else { 'favo' }; try { $input | & $favo hook ${provider} 2>$null | Out-Null } catch {} }; exit 0 # favo-hook:${provider}:1`
+      );
+    }
   });
   it('uses the executable name, which favo hook can find again', () => {
     expect(hookCommandOf(ProviderId.antigravity, false)).toContain(' hook agy ');
@@ -109,7 +132,7 @@ describe('adding the hook', () => {
   });
   it('replaces an older hook where it stands', () => {
     const current = hookCommandOf(ProviderId.codex, false);
-    const older = current.replace(`favo-hook:codex:${HookVersion}`, 'favo-hook:codex:0');
+    const older = current.replace(`favo-hook:codex:${HookVersions.codex}`, 'favo-hook:codex:0');
     const text = JSON.stringify({
       hooks: { SessionStart: [{ hooks: [{ type: 'command', command: older }] }, { hooks: [{ command: 'mine' }] }] },
     });
@@ -169,14 +192,22 @@ describe('the state of a hook', () => {
     expect(hookStateOf(codex, withHook(codex, '{}', false))).toBe(HookState.current);
   });
   it('is outdated when an older favo wrote it', () => {
-    const text = withHook(codex, '{}', false).replace(`favo-hook:codex:${HookVersion}`, 'favo-hook:codex:0');
+    const text = withHook(codex, '{}', false).replace(`favo-hook:codex:${HookVersions.codex}`, 'favo-hook:codex:0');
     expect(hookStateOf(codex, text)).toBe(HookState.outdated);
+  });
+  it('is outdated for the Antigravity hook that ran on every model call, and for no other provider', () => {
+    const everyCall = { command: 'sh -c true favo-hook:antigravity:1' };
+    expect(hookStateOf(antigravity, JSON.stringify({ favo: { PreInvocation: [everyCall] } }))).toBe(HookState.outdated);
+    expect(hookStateOf(antigravity, withHook(antigravity, '{}', true))).toBe(HookState.current);
+    expect(hookStateOf(opencode, '// favo-hook:opencode:1\n')).toBe(HookState.current);
   });
   it('recognizes its own Windows entry, whose text is encoded', () => {
     expect(hookStateOf(claude, withHook(claude, '{}', true))).toBe(HookState.current);
   });
   it('reads the version of a plugin from its first line', () => {
-    expect(hookStateOf(opencode, `// favo-hook:opencode:${HookVersion}\nexport default {};`)).toBe(HookState.current);
+    expect(hookStateOf(opencode, `// favo-hook:opencode:${HookVersions.opencode}\nexport default {};`)).toBe(
+      HookState.current
+    );
     expect(hookStateOf(opencode, '// favo-hook:opencode:0\n')).toBe(HookState.outdated);
     expect(hookStateOf(opencode, 'export default {};')).toBe(HookState.absent);
   });

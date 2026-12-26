@@ -3,13 +3,14 @@ import { assertDomain, DomainErrorCode } from '#domain/shared/domain-error';
 import { parseJson } from '#domain/shared/parse-json';
 import type { ValueOf } from '#domain/shared/value-of';
 
-export const HookVersion = 1;
+export const HookVersions: Record<ProviderId, number> = { claude: 1, codex: 1, antigravity: 2, opencode: 1 };
 
 const HookTimeoutSeconds = 5;
 const NamedBlock = 'favo';
 const MarkerPattern = /favo-hook:[a-z]+:(\d+)/;
 const EncodedScript = /-EncodedCommand\s+(\S+)/;
 const DefaultIndent = 2;
+const FollowUpCall = '"invocationNum":[1-9]';
 
 export const HookState = {
   absent: 'absent',
@@ -28,16 +29,23 @@ type JsonObject = Record<string, unknown>;
 
 export function hookCommandOf(provider: ProviderId, isWindows: boolean) {
   const { executable, hook } = Providers[provider];
-  const marker = `favo-hook:${provider}:${HookVersion}`;
-  const hasStdoutAnswer = hook.kind === HookKind.namedBlock;
+  const marker = `favo-hook:${provider}:${HookVersions[provider]}`;
+  const isPerModelCall = hook.kind === HookKind.namedBlock;
   if (isWindows) {
-    const answer = hasStdoutAnswer ? " Write-Output '{}';" : '';
-    const script = `$OutputEncoding = [Console]::InputEncoding; if ($env:FAVO_ACCOUNT) { $favo = if ($env:FAVO_BIN) { $env:FAVO_BIN } else { 'favo' }; try { $input | & $favo hook ${executable} 2>$null | Out-Null } catch {} };${answer} exit 0 # ${marker}`;
+    const source = isPerModelCall ? '$payload' : '$input';
+    const run = `try { ${source} | & $favo hook ${executable} 2>$null | Out-Null } catch {}`;
+    const isFollowUpCall = `$payload -match '${FollowUpCall}'`;
+    const record = isPerModelCall ? `$payload = @($input); if (-not (${isFollowUpCall})) { ${run} }` : run;
+    const answer = isPerModelCall ? " '{}';" : '';
+    const quiet = isPerModelCall ? "$ProgressPreference = 'SilentlyContinue'; " : '';
+    const script = `${quiet}$OutputEncoding = [Console]::InputEncoding; if ($env:FAVO_ACCOUNT) { $favo = if ($env:FAVO_BIN) { $env:FAVO_BIN } else { 'favo' }; ${record} };${answer} exit 0 # ${marker}`;
     return `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ${encodeUtf16(script)}`;
   }
-  const answer = hasStdoutAnswer ? '; echo {}' : '';
-  const run = `"\${FAVO_BIN:-favo}" hook ${executable} "$PPID" >/dev/null 2>&1`;
-  return `sh -c '[ -z "$FAVO_ACCOUNT" ] || ${run} || true${answer}' ${marker}`;
+  const run = `"\${FAVO_BIN:-favo}" hook ${executable} "$PPID" >/dev/null 2>&1 || true`;
+  if (!isPerModelCall) return `sh -c '[ -z "$FAVO_ACCOUNT" ] || ${run}' ${marker}`;
+  const followUpCall = FollowUpCall.replaceAll('"', '\\"');
+  const record = `payload=$(cat); case "$payload" in *${followUpCall}*) ;; *) printf %s "$payload" | ${run} ;; esac`;
+  return `sh -c '[ -z "$FAVO_ACCOUNT" ] || { ${record}; }; echo {}' ${marker}`;
 }
 
 export function hookPathOf(spec: ProviderSpec, paths: { home: string; configHome: string }) {
@@ -47,9 +55,12 @@ export function hookPathOf(spec: ProviderSpec, paths: { home: string; configHome
 
 export function hookStateOf(spec: ProviderSpec, text: string | undefined): HookState {
   if (text === undefined) return HookState.absent;
-  if (spec.hook.kind === HookKind.plugin) return stateOfVersion(versionIn(text));
+  if (spec.hook.kind === HookKind.plugin) return stateOfVersion(spec, versionIn(text));
   const versions = commandsOf(spec, parseConfig(spec, text)).map(versionIn);
-  return stateOfVersion(versions.find((version) => version !== undefined));
+  return stateOfVersion(
+    spec,
+    versions.find((version) => version !== undefined)
+  );
 }
 
 export function hookBlockReasonOf(spec: ProviderSpec, text: string | undefined): HookBlockReason | undefined {
@@ -154,9 +165,9 @@ function decodedScriptOf(command: string) {
   }
 }
 
-function stateOfVersion(version: number | undefined) {
+function stateOfVersion({ id }: ProviderSpec, version: number | undefined) {
   if (version === undefined) return HookState.absent;
-  return version === HookVersion ? HookState.current : HookState.outdated;
+  return version === HookVersions[id] ? HookState.current : HookState.outdated;
 }
 
 function parseConfig(spec: ProviderSpec, text: string | undefined): JsonObject {

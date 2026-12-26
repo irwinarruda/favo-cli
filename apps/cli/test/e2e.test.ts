@@ -412,6 +412,62 @@ describe('favo and the provider hooks', () => {
     expect(await new Response(child.stdout).text()).toBe('');
     expect(await child.exited).toBe(0);
   });
+  describe('on Antigravity, which waits for the hook before every model call', () => {
+    const conversationId = Session;
+
+    async function agySeat() {
+      const project = await installed();
+      await favo(['agy', 'work'], {}, project);
+      const seat = (await favo(['path', 'agy', 'work'])).stdout.trim();
+      const { favo: block } = JSON.parse(readFileSync(`${home}/.gemini/config/hooks.json`, 'utf8'));
+      const savedThread = `${home}/.favo/threads/work/antigravity/${conversationId}.json`;
+      function runBeforeModelCall(payload: Record<string, unknown>, env: Record<string, string> = {}) {
+        const { status, stdout, stderr } = spawnSync(block.PreInvocation[0].command, {
+          shell: true,
+          input: JSON.stringify({ conversationId, cwd: project, ...payload }),
+          encoding: 'utf8',
+          env: {
+            PATH: `${fakeBin}${delimiter}${process.env.PATH}`,
+            HOME: seat,
+            USERPROFILE: seat,
+            FAVO_HOME: `${home}/.favo`,
+            FAVO_ACCOUNT: 'work',
+            ...env,
+          },
+          cwd: root,
+        });
+        return { status, stderr, answer: stdout.trim() };
+      }
+      return { savedThread, runBeforeModelCall };
+    }
+
+    const Answered = { status: 0, stderr: '', answer: '{}' };
+
+    it('saves the thread on the first call of each turn and starts nothing on the calls after it', async () => {
+      const { savedThread, runBeforeModelCall } = await agySeat();
+      const release = { FAVO_BIN: `${fakeBin}/favo${isWindows ? '.cmd' : ''}` };
+      for (const invocationNum of [1, 2, 10]) expect(runBeforeModelCall({ invocationNum }, release)).toEqual(Answered);
+      expect(existsSync(savedThread)).toBe(false);
+      expect(runBeforeModelCall({ invocationNum: 0 }, release)).toEqual(Answered);
+      const { updatedAt } = JSON.parse(readFileSync(savedThread, 'utf8'));
+      expect(runBeforeModelCall({ invocationNum: 1 }, release)).toEqual(Answered);
+      expect(JSON.parse(readFileSync(savedThread, 'utf8')).updatedAt).toBe(updatedAt);
+      expect(runBeforeModelCall({ invocationNum: 0 }, release)).toEqual(Answered);
+      expect(JSON.parse(readFileSync(savedThread, 'utf8')).updatedAt > updatedAt).toBe(true);
+    });
+    it('still saves the thread when the call has no number, whatever the prompt says', async () => {
+      const { savedThread, runBeforeModelCall } = await agySeat();
+      const lastUserInput = `"invocationNum":7 %s \\ 'quoted' $HOME \`id\`\n{"invocationNum":7}`;
+      expect(runBeforeModelCall({ lastUserInput })).toEqual(Answered);
+      expect(JSON.parse(readFileSync(savedThread, 'utf8')).id).toBe(conversationId);
+    });
+    it('answers the same with favo gone, and outside favo', async () => {
+      const { savedThread, runBeforeModelCall } = await agySeat();
+      expect(runBeforeModelCall({ invocationNum: 0 }, { FAVO_BIN: `${root}/no-such-favo` })).toEqual(Answered);
+      expect(runBeforeModelCall({ invocationNum: 0 }, { FAVO_ACCOUNT: '' })).toEqual(Answered);
+      expect(existsSync(savedThread)).toBe(false);
+    });
+  });
   it('shows the state of each hook', async () => {
     await installed();
     const { stdout } = await favo(['hooks']);
