@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: probe-macos
+  group: probe-macos-idle
   cancel-in-progress: true
 jobs:
   probe:
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, macos-15-intel]
+        os: [macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -25,15 +25,5 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - name: real CLIs
-        run: |
-          mkdir -p "$RUNNER_TEMP/npm" && cd "$RUNNER_TEMP/npm" && npm init -y >/dev/null && npm i @anthropic-ai/claude-code @openai/codex opencode-ai >/dev/null
-          if [ "$(uname)" = Darwin ]; then brew install --cask antigravity-cli >/dev/null 2>&1 || true; b=$(command -v agy || true); [ -n "$b" ] && ln -s "$b" node_modules/.bin/agy; fi
-          ln -s "$(command -v node)" node_modules/.bin/node
-          ls -la node_modules/.bin
-          echo "REAL=$PWD/node_modules/.bin" >> "$GITHUB_ENV"
-      - run: |
-          bun run build && mv dist/favo dist/keep
-          cp probe/patch/oc.txt apps/server/src/modules/providers/gateways/opencode.provider-cli.ts
-          bun run build && mv dist/favo dist/favo-oc && mv dist/keep dist/favo
-      - run: python3 probe/four.py
+      - run: bun run build
+      - run: python3 probe/five.py
