@@ -110,7 +110,7 @@ export function createServer(gateways: ServerGateways, options: ServerOptions) {
   );
   const limits = new LimitsService(accounts, providers, fileSystem, clock, paths);
   const tokens = new TokensService(accounts, tokenLogs, new TokenUsageRepository(fileSystem, paths), clock);
-  const prices = new PricesService(priceSource, new PriceTableRepository(fileSystem, paths), clock);
+  const prices = new PricesService(priceSource, new PriceTableRepository(fileSystem, paths), processes, clock, binary);
   const usageView = new UsageViewService(config);
   const threads = new ThreadsService(
     threadRepository,

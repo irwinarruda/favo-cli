@@ -9,10 +9,13 @@
 
 ### Fixed
 
+- The comb no longer freezes for several seconds while a very large fleet loads, around 400 seats. Each answer now redraws only its own row, so a smaller fleet uses less CPU while it loads too.
+- `favo usage --tokens` and `--cost`, and the Tokens and Cost pages, no longer wait up to 20 seconds on a slow or blocked connection when favo already has prices from the last week. It shows those at once and fetches the new ones in the background. While it has prices to show, a download that failed is not tried again for ten minutes, unless you press `r` on the page.
 - A shell opened with `S` on another machine no longer garbles what you type, and `clear` works there, when your terminal is one that machine has never heard of, such as Ghostty or Kitty. favo now introduces it as `xterm-256color`, which every machine knows.
 - `clear` now clears the screen in a Windows command prompt opened with `S`.
 - When the connection to another machine drops silently, for example after a Wi-Fi change, the next thing you do there usually reconnects in about 5 seconds instead of freezing for 45, and starting a provider on a machine that never picks up the connection stops with the reason after about 8 seconds instead of over two minutes.
 - Opening the comb no longer leaves a 9 MB file in your temp folder every time. favo now keeps one copy of the library that draws the screen in `~/.favo/native` and uses it again. The copies older versions left behind stay until your system clears its temp folder.
+- Keys answer right away while favo counts the tokens of a large OpenCode history. Each one took about a fifth of a second until the count ended.
 
 ## [0.21.0] - 2026-12-25
 

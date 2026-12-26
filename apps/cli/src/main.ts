@@ -2,18 +2,21 @@ import { createRpcClient } from '@favo/contracts/rpc/client';
 import { listThemes } from '@favo/contracts/rpc/themes/list-themes';
 import { DomainError } from '@favo/domain/shared/domain-error';
 import { BuiltInThemes } from '@favo/domain/themes/built-in-themes';
+import { PriceRefreshCommand } from '@favo/domain/usage/token-prices';
 import { createProductionServer } from '@favo/server/production';
 import { serveStdio } from '@favo/server/shared/rpc/stdio-server';
 import { createPaint } from '@/paint';
 import { CommandKind, parseCommand } from '@/parse-command';
 import { runCommand } from '@/run-command';
 import { HookCommand, runHook } from '@/run-hook';
+import { runPriceRefresh } from '@/run-price-refresh';
 import { runTerminalPlan } from '@/run-terminal-plan';
 import { createStandardOutput } from '@/standard-output';
 
 async function main() {
   try {
     if (process.argv[2] === HookCommand) return await runHook(process.argv.slice(3), process.env);
+    if (process.argv[2] === PriceRefreshCommand) return await runPriceRefresh(process.env);
     const command = parseCommand(process.argv.slice(2));
     const server = createProductionServer(process.env);
     await server.prepare();

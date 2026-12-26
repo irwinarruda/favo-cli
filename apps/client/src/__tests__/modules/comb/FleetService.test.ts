@@ -60,4 +60,16 @@ describe('FleetService', () => {
     await app.state.refreshMachine('devbox');
     expect(app.state.accounts.some((account) => account.machineId === 'devbox')).toBe(false);
   });
+  test('changes only the cell whose seat answered, and still counts the answer', async () => {
+    const app = await getApp();
+    const { accounts, combRows } = app.state;
+    const seat = accounts[1]!.seats[1]!;
+    mockDb.seatStatuses[seat.key] = { login: 'signedIn', identity: 'late@work.dev', problems: 0 };
+    await app.state.refreshSeat(seat);
+    expect(app.state.accounts).not.toBe(accounts);
+    expect(app.state.accounts.map((account, index) => account === accounts[index])).toEqual([true, false, true]);
+    expect(app.state.combRows).not.toBe(combRows);
+    expect(app.state.combRows.find((row) => row.key === seat.key)?.seat?.headline).toBe('late@work.dev');
+    expect(app.state.fleetSummary.signedIn).toBe(7);
+  });
 });

@@ -22,6 +22,7 @@ export function favoPathsOf(input: { home: string; favoHome?: string; configHome
     usage: `${root}/usage`,
     tokenUsageFile: `${root}/usage/tokens.json`,
     priceTableFile: `${root}/usage/prices.json`,
+    priceAttemptFile: `${root}/usage/price-attempt.json`,
     keptTokenUsage: `${root}/usage/machines`,
     emptyFolder: `${root}/empty`,
     temp: `${root}/tmp`,
