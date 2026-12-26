@@ -8,7 +8,7 @@ import { installMachine } from '@favo/contracts/rpc/machines/install-machine';
 import { provisionSeat } from '@favo/contracts/rpc/seats/provision-seat';
 import { repairSeats } from '@favo/contracts/rpc/seats/repair-seats';
 import { HookVersions } from '@favo/domain/hooks/provider-hook';
-import { installPlanFor } from '@favo/domain/machines/remote-commands';
+import { ProbeCommands } from '@favo/domain/machines/remote-commands';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { EntryKind } from '@favo/domain/sharing/shared-item';
 import { createTestServer, Home, seedClaudeBase } from '#test/support/test-server';
@@ -270,8 +270,8 @@ describe('another machine', () => {
     await mac.client.call(addMachine, { target: 'bee@devbox' });
     if (hasFavo) mac.remotes.connect('devbox', devbox.router);
     else mac.remotes.connectWhenInstalled('devbox', devbox.router);
-    mac.ssh.reply('uname -sm', { stdout: 'Linux x86_64\n' });
-    mac.ssh.reply(installPlanFor('posix', 'Linux x86_64').activate, { stdout: '0.1.0\n' });
+    mac.ssh.reply(ProbeCommands.posixInstall, { stdout: 'Linux x86_64\n' });
+    mac.ssh.reply(/~\/\.favo\/bin\/favo --version$/, { stdout: '0.1.0\n' });
     await mac.fileSystem.writePrivateText(`${mac.paths.versionedAssets}/favo-linux-x64`, 'binary');
     return { mac, devbox };
   }
