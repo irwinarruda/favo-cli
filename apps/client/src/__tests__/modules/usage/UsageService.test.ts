@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { accountOf, mockDb } from '@/__tests__/db';
 import { getApp } from '@/__tests__/utils/getApp';
+import { MachinePresence } from '@/modules/comb/app/enums/MachinePresence';
 
 async function openApp(prepare?: () => void) {
   const app = await getApp({ isLoaded: false });
@@ -84,7 +85,7 @@ describe('the tab and the period', () => {
 describe('the cells behind the report and the filter', () => {
   const answer = { login: 'signedIn', identity: 'late@work.dev', problems: 0 } as const;
 
-  test('leave both alone when a seat answers, is hidden or comes back', async () => {
+  test('leave both alone when a seat answers or is hidden', async () => {
     const app = await openApp();
     const { tokenReport, usageFilterChoices } = app.state;
     const [personal, work] = app.state.accounts;
@@ -114,8 +115,7 @@ describe('the cells behind the report and the filter', () => {
   });
   test('say so in both when a machine goes offline', async () => {
     const app = await openApp();
-    mockDb.machineStatuses.devbox = { state: 'offline', message: 'gone' };
-    await app.state.refreshMachine('devbox');
+    app.state.setMachinePresence('devbox', MachinePresence.offline);
     const devbox = app.state.tokenReport.machines.find(({ name }) => name === 'devbox');
     expect(devbox?.note).toContain('offline');
     expect(app.state.usageFilterChoices.machines.find(({ id }) => id === 'devbox')?.note).toBe('offline');
