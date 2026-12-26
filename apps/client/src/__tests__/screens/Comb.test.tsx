@@ -2,6 +2,10 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { mockDb } from '@/__tests__/db';
 import { renderApp } from '@/__tests__/utils/renderApp';
+import { Account } from '@/modules/comb/app/entities/Account';
+import { Seat } from '@/modules/comb/app/entities/Seat';
+import { MachinePresence } from '@/modules/comb/app/enums/MachinePresence';
+import { useApp } from '@/shared/stores/app';
 
 let dispose: (() => Promise<void>) | undefined;
 
@@ -140,6 +144,153 @@ describe('the comb', () => {
     await flush();
     await renderOnce();
     expect(captureCharFrame()).toContain('studio · bee@studio');
+  });
+});
+
+describe('what the comb draws again', () => {
+  const headline = Object.getOwnPropertyDescriptor(Seat.prototype, 'headline')!;
+  const hiddenSeats = Object.getOwnPropertyDescriptor(Account.prototype, 'hiddenSeats')!;
+  const late = { login: 'signedIn', identity: 'late@work.dev', problems: 1 } as const;
+
+  afterEach(() => {
+    Object.defineProperty(Seat.prototype, 'headline', headline);
+    Object.defineProperty(Account.prototype, 'hiddenSeats', hiddenSeats);
+  });
+
+  function recordDrawnSeats() {
+    const drawn = new Set<string>();
+    Object.defineProperty(Seat.prototype, 'headline', {
+      configurable: true,
+      get(this: Seat) {
+        drawn.add(this.key);
+        return headline.get!.call(this);
+      },
+    });
+    return drawn;
+  }
+
+  function recordDrawnCells() {
+    const drawn = new Set<string>();
+    Object.defineProperty(Account.prototype, 'hiddenSeats', {
+      configurable: true,
+      get(this: Account) {
+        drawn.add(this.key);
+        return hiddenSeats.get!.call(this);
+      },
+    });
+    return drawn;
+  }
+
+  function lineOf(frame: string, text: string) {
+    return frame.split('\n').find((line) => line.includes(text));
+  }
+
+  async function redraw(view: Awaited<ReturnType<typeof open>>) {
+    await view.flush();
+    await view.renderOnce();
+    return view.captureCharFrame();
+  }
+
+  test('is only the row whose seat answered', async () => {
+    const view = await open();
+    const seat = view.app.state.accounts[1]!.seats[1]!;
+    mockDb.seatStatuses[seat.key] = late;
+    const drawn = recordDrawnSeats();
+    await view.app.state.refreshSeat(seat);
+    const frame = await redraw(view);
+    expect(frame).toMatch(/⬢ codex\s+late@work\.dev\s+!/);
+    expect(frame).toContain('7 signed in');
+    expect([...drawn]).toEqual([seat.key]);
+  });
+  test('is only the cell that holds the seat', async () => {
+    const view = await open();
+    const { key, seats } = view.app.state.accounts[1]!;
+    mockDb.seatStatuses[seats[1]!.key] = late;
+    const drawn = recordDrawnCells();
+    await view.app.state.refreshSeat(seats[1]!);
+    expect(await redraw(view)).toMatch(/⬢ codex\s+late@work\.dev\s+!/);
+    expect([...drawn]).toEqual([key]);
+  });
+  test('is only the row you leave and the row you reach', async () => {
+    const view = await open();
+    const drawn = recordDrawnSeats();
+    await view.press('j');
+    expect(lineOf(view.captureCharFrame(), '▸')).toContain('▸ ⬢ codex');
+    expect([...drawn].toSorted()).toEqual(['seat:local/personal/claude', 'seat:local/personal/codex']);
+  });
+  test('includes a seat that goes back to checking and answers something else', async () => {
+    const view = await open();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    mockDb.seatStatusHold = promise;
+    mockDb.seatStatuses['seat:local/personal/claude'] = late;
+    const refreshing = view.app.state.refreshMachine('local');
+    await view.waitForFrame((frame) => /claude\s+checking/.test(frame));
+    resolve();
+    await refreshing;
+    const frame = await redraw(view);
+    expect(frame).toMatch(/⬢ claude\s+late@work\.dev/);
+    expect(lineOf(frame, 'opencode')).not.toContain('checking');
+  });
+  test('includes the shown name of an account that keeps its own', async () => {
+    const view = await open();
+    mockDb.accounts.local![1] = { ...mockDb.accounts.local![1]!, displayName: 'side' };
+    await view.app.state.refreshMachine('local');
+    expect(await redraw(view)).toMatch(/personal base\s+side/);
+  });
+  test('includes the app tag, which comes after the status and can leave', async () => {
+    const view = await open();
+    const seat = view.app.state.accounts[1]!.seats[0]!;
+    view.app.state.updateSeat(seat.key, (current) => current.withAppLogin(undefined));
+    expect(await redraw(view)).toMatch(/bee@work\.dev\s+!/);
+    view.app.state.updateSeat(seat.key, (current) =>
+      current.withAppLogin({ login: 'signedIn', isOtherAccount: false })
+    );
+    expect(await redraw(view)).toMatch(/bee@work\.dev\s+app {2}!/);
+  });
+  test('includes the hidden badge when providers are hidden, shown and no longer supported', async () => {
+    const view = await open();
+    const { key } = view.app.state.accounts[1]!;
+    view.app.state.updateAccount(key, (account) => account.withHiddenProviders(['codex']));
+    expect(await redraw(view)).toContain('work · 1 hidden');
+    useApp.setState({ machinesWithoutHiddenProviders: ['local'] });
+    expect(await redraw(view)).not.toContain('1 hidden');
+    useApp.setState({ machinesWithoutHiddenProviders: [] });
+    expect(await redraw(view)).toContain('work · 1 hidden');
+    view.app.state.updateAccount(key, (account) => account.withHiddenProviders([]));
+    const frame = await redraw(view);
+    expect(frame).not.toContain('hidden');
+    expect(frame.match(/codex/g)).toHaveLength(3);
+  });
+  test('includes a machine that is updating, goes offline and comes back', async () => {
+    const view = await open();
+    view.app.state.setMachinePresence('devbox', MachinePresence.installing);
+    expect(await redraw(view)).toContain('⬡ devbox');
+    mockDb.machineStatuses.devbox = { state: 'offline', message: 'gone' };
+    await view.app.state.refreshMachine('devbox');
+    const offline = await redraw(view);
+    expect(offline).toContain('⬡ devbox');
+    expect(offline).not.toMatch(/⬡ agy/);
+    mockDb.machineStatuses.devbox = { state: 'online', version: '0.1.0', isBehind: true };
+    await view.app.state.refreshMachine('devbox');
+    const online = await redraw(view);
+    expect(online).toContain('⬢ devbox · bee@devbox · older favo 0.1.0');
+    expect(online).toMatch(/⬡ agy/);
+  });
+  test('includes every row and name when the theme changes', async () => {
+    const view = await open();
+    const texts = ['work', 'bee@work.dev', '⬡', ' app '];
+    const colorsOf = () => {
+      const spans = view.captureSpans().lines.flatMap((line) => line.spans);
+      return texts.map((text) => {
+        const span = spans.find((candidate) => candidate.text.includes(text));
+        return `${span?.fg} ${span?.bg}`;
+      });
+    };
+    const before = colorsOf();
+    view.app.state.previewTheme('gruvbox');
+    await redraw(view);
+    const after = colorsOf();
+    expect(after.filter((color, index) => color === before[index])).toEqual([]);
   });
 });
 
