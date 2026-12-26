@@ -118,7 +118,7 @@ export function createServer(gateways: ServerGateways, options: ServerOptions) {
     new TokenReadingRepository(fileSystem, paths, `${FavoVersion}/${TokenUsageVersion}`),
     clock
   );
-  const prices = new PricesService(priceSource, new PriceTableRepository(fileSystem, paths), clock);
+  const prices = new PricesService(priceSource, new PriceTableRepository(fileSystem, paths), processes, clock, binary);
   const usageView = new UsageViewService(config);
   const threads = new ThreadsService(
     threadRepository,

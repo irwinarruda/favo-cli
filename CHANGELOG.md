@@ -4,11 +4,13 @@
 
 ### Changed
 
+- `favo list` and `favo machine list` show each machine as soon as it and the ones above it have answered, so a machine that is asleep or switched off no longer keeps the screen empty. The order stays the same, and `--json` still prints once at the end.
 - For a machine where the connection attempt itself timed out, `favo list --json` and `favo machine list --json` now also say `"hasConnectTimedOut": true`.
 - Counting tokens and cost again is faster, most of all with a long history: favo remembers what each session log held in `~/.favo/usage/token-readings.json` and reads only the logs that changed. The first count after installing or updating favo still reads them all.
 
 ### Fixed
 
+- `favo usage --tokens` and `--cost`, and the Tokens and Cost pages, no longer wait up to 20 seconds on a slow or blocked connection when favo already has prices from the last week. It shows those at once and fetches the new ones in the background. While it has prices to show, a download that failed is not tried again for ten minutes, unless you press `r` on the page.
 - A shell opened with `S` on another machine no longer garbles what you type, and `clear` works there, when your terminal is one that machine has never heard of, such as Ghostty or Kitty. favo now introduces it as `xterm-256color`, which every machine knows.
 - `clear` now clears the screen in a Windows command prompt opened with `S`.
 - When the connection to another machine drops silently, for example after a Wi-Fi change, the next thing you do there usually reconnects in about 5 seconds instead of freezing for 45, and starting a provider on a machine that never picks up the connection stops with the reason after about 8 seconds instead of over two minutes.
