@@ -16,8 +16,15 @@ describe('calling ssh', () => {
   });
   it('ends the options before the target of a long connection', () => {
     const processes = new ScriptedProcessRunner();
-    new OpenSsh(processes).open('bee@box', 'favo serve --stdio');
+    new OpenSsh(processes).open('bee@box', 'favo serve --stdio', { isShared: true });
     expect(endOfOptionsBefore(processes.calls[0]!.args, 'bee@box')).toBe(true);
+    expect(processes.calls[0]?.args.join(' ')).not.toContain('ControlPath');
+  });
+  it('can open one that does not join the shared connection', () => {
+    const processes = new ScriptedProcessRunner();
+    new OpenSsh(processes).open('bee@box', 'favo serve --stdio', { isShared: false });
+    expect(endOfOptionsBefore(processes.calls[0]!.args, 'bee@box')).toBe(true);
+    expect(processes.calls[0]?.args.join(' ')).toContain('-o ControlPath=none');
   });
   it('leaves a shared connection to the ssh that opened it, without cutting off its other sessions', async () => {
     const processes = new ScriptedProcessRunner();

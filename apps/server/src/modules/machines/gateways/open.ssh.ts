@@ -15,6 +15,7 @@ const ConnectionArguments = [
   '-o',
   'StrictHostKeyChecking=accept-new',
 ];
+const OwnConnectionArguments = ['-o', 'ControlPath=none'];
 const SessionArguments = ['-T', ...ConnectionArguments];
 
 export class OpenSsh extends Ssh {
@@ -26,8 +27,9 @@ export class OpenSsh extends Ssh {
     return this.processes.run({ command: 'ssh', args: [...SessionArguments, '--', target, command], timeoutMs });
   }
 
-  open(target: string, command: string) {
-    return this.processes.open({ command: 'ssh', args: [...SessionArguments, '--', target, command] });
+  open(target: string, command: string, { isShared }: { isShared: boolean }) {
+    const sharing = isShared ? [] : OwnConnectionArguments;
+    return this.processes.open({ command: 'ssh', args: [...SessionArguments, ...sharing, '--', target, command] });
   }
 
   stopSharing(target: string) {
