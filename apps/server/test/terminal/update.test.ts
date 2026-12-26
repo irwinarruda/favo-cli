@@ -323,7 +323,9 @@ describe('updating the provider CLIs in the background', () => {
     server.processes.detach({ command: 'earlier', args: [] });
     server.processes.reply('/usr/bin/claude --version', { stdout: '' });
     await server.client.call(startProviderUpdates, {});
+    const checked = versionChecksOf(server).length;
     const [claude] = await server.client.call(listProviderVersions, {});
+    expect(versionChecksOf(server).slice(checked)).toEqual([]);
     expect(claude).toMatchObject({ provider: 'claude', lastUpdate: { state: 'updating' } });
     expect(claude?.version).toBeUndefined();
   });
