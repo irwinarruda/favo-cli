@@ -27,11 +27,11 @@ export class ProvidersService {
   }
 
   async binaryOf(provider: ProviderId) {
-    return this.processes.which(Providers[provider].executable, await this.shell.path());
+    return this.find(Providers[provider].executable);
   }
 
   async isOnPath(command: string) {
-    return this.processes.which(command, await this.shell.path()) !== undefined;
+    return (await this.find(command)) !== undefined;
   }
 
   async requireBinary(provider: ProviderId) {
@@ -65,5 +65,12 @@ export class ProvidersService {
     const binary = await this.binaryOf(provider);
     if (!binary) return { login: LoginState.notInstalled };
     return this.cliOf(provider).status({ binary, env: await this.probeEnvironmentOf(account, provider) });
+  }
+
+  private async find(command: string) {
+    const found = this.processes.which(command, await this.shell.path());
+    if (found) return found;
+    await this.shell.refresh();
+    return this.processes.which(command, await this.shell.path());
   }
 }

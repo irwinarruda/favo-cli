@@ -51,6 +51,7 @@ export class TestFleetRepository implements IFleetRepository {
   }
 
   async getSeatStatus(seat: Seat) {
+    await mockDb.seatStatusHold;
     return mockDb.seatStatuses[seat.key] ?? { login: 'signedOut' as const, problems: 0 };
   }
 

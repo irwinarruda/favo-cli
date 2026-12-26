@@ -40,11 +40,17 @@ export async function readLines(
   finishLine();
 }
 
-export async function readTail(stream: ReadableStream<Uint8Array>, maximumBytes: number) {
+export async function readTail(
+  stream: ReadableStream<Uint8Array>,
+  maximumBytes: number,
+  { signal, onRead }: { signal?: AbortSignal; onRead?: () => void } = {}
+) {
   const reader = stream.getReader();
+  signal?.addEventListener('abort', () => void reader.cancel().catch(() => undefined));
   const pieces: Uint8Array[] = [];
   let pieceBytes = 0;
   for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    onRead?.();
     pieces.push(read.value);
     pieceBytes += read.value.length;
     while (pieceBytes - pieces[0]!.length >= maximumBytes) pieceBytes -= pieces.shift()!.length;

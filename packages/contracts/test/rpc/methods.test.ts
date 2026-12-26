@@ -3,6 +3,7 @@ import { BuiltInThemes } from '@favo/domain/themes/built-in-themes';
 import { createAccount } from '#contracts/rpc/accounts/create-account';
 import { listAccounts } from '#contracts/rpc/accounts/list-accounts';
 import { listHiddenProviders } from '#contracts/rpc/accounts/list-hidden-providers';
+import { resolveAccount } from '#contracts/rpc/accounts/resolve-account';
 import { setHiddenProviders } from '#contracts/rpc/accounts/set-hidden-providers';
 import { createRpcClient } from '#contracts/rpc/client';
 import { getAppLogin } from '#contracts/rpc/desktop/get-app-login';
@@ -37,6 +38,7 @@ import { readKeptTokenUsage } from '#contracts/rpc/usage/read-kept-token-usage';
 import { readTokenPrices } from '#contracts/rpc/usage/read-token-prices';
 import { readTokenUsage } from '#contracts/rpc/usage/read-token-usage';
 import { readUsageView } from '#contracts/rpc/usage/read-usage-view';
+import { refreshTokenPrices } from '#contracts/rpc/usage/refresh-token-prices';
 import { saveUsageView } from '#contracts/rpc/usage/save-usage-view';
 
 const seat = {
@@ -126,6 +128,13 @@ describe('method descriptors', () => {
     };
     expect(listAccounts.result.safeParse([account]).success).toBe(false);
   });
+  it('finds the account behind the name it shows, on the machine that holds it', () => {
+    expect(resolveAccount.routing).toBe('machine');
+    expect(resolveAccount.params.safeParse({ displayName: 'side' }).success).toBe(true);
+    expect(resolveAccount.params.safeParse({ name: 'side' }).success).toBe(false);
+    expect(resolveAccount.result.safeParse({ account: 'work' }).success).toBe(true);
+    expect(resolveAccount.result.safeParse({}).success).toBe(false);
+  });
   it('requires a target to add a machine', () => {
     expect(addMachine.params.safeParse({ target: 'bee@devbox' }).success).toBe(true);
     expect(addMachine.params.safeParse({}).success).toBe(false);
@@ -213,6 +222,7 @@ describe('token usage', () => {
     expect(keepTokenUsage.routing).toBe('hub');
     expect(readKeptTokenUsage.routing).toBe('hub');
     expect(readTokenPrices.routing).toBe('hub');
+    expect(refreshTokenPrices.routing).toBe('hub');
   });
   it('says whether to read the logs again, and refuses a stray parameter', () => {
     expect(readTokenUsage.params.safeParse({ isFresh: true }).success).toBe(true);
@@ -234,6 +244,9 @@ describe('token usage', () => {
     expect(readTokenPrices.result.safeParse({ source: 'litellm', rates: {} }).success).toBe(true);
     const priced = { source: 'litellm', fetchedAt: usage.readAt, rates: { 'claude-test-1': rate } };
     expect(readTokenPrices.result.safeParse(priced).success).toBe(true);
+    expect(readTokenPrices.result.safeParse({ ...priced, isDue: true }).success).toBe(true);
+    expect(refreshTokenPrices.params.safeParse({}).success).toBe(true);
+    expect(refreshTokenPrices.params.safeParse({ isFresh: true }).success).toBe(false);
     expect(readTokenPrices.result.safeParse({ ...priced, rates: { x: { ...rate, input: -1 } } }).success).toBe(false);
   });
 });

@@ -412,6 +412,62 @@ describe('favo and the provider hooks', () => {
     expect(await new Response(child.stdout).text()).toBe('');
     expect(await child.exited).toBe(0);
   });
+  describe('on Antigravity, which waits for the hook before every model call', () => {
+    const conversationId = Session;
+
+    async function agySeat() {
+      const project = await installed();
+      await favo(['agy', 'work'], {}, project);
+      const seat = (await favo(['path', 'agy', 'work'])).stdout.trim();
+      const { favo: block } = JSON.parse(readFileSync(`${home}/.gemini/config/hooks.json`, 'utf8'));
+      const savedThread = `${home}/.favo/threads/work/antigravity/${conversationId}.json`;
+      function runBeforeModelCall(payload: Record<string, unknown>, env: Record<string, string> = {}) {
+        const { status, stdout, stderr } = spawnSync(block.PreInvocation[0].command, {
+          shell: true,
+          input: JSON.stringify({ conversationId, cwd: project, ...payload }),
+          encoding: 'utf8',
+          env: {
+            PATH: `${fakeBin}${delimiter}${process.env.PATH}`,
+            HOME: seat,
+            USERPROFILE: seat,
+            FAVO_HOME: `${home}/.favo`,
+            FAVO_ACCOUNT: 'work',
+            ...env,
+          },
+          cwd: root,
+        });
+        return { status, stderr, answer: stdout.trim() };
+      }
+      return { savedThread, runBeforeModelCall };
+    }
+
+    const Answered = { status: 0, stderr: '', answer: '{}' };
+
+    it('saves the thread on the first call of each turn and starts nothing on the calls after it', async () => {
+      const { savedThread, runBeforeModelCall } = await agySeat();
+      const release = { FAVO_BIN: `${fakeBin}/favo${isWindows ? '.cmd' : ''}` };
+      for (const invocationNum of [1, 2, 10]) expect(runBeforeModelCall({ invocationNum }, release)).toEqual(Answered);
+      expect(existsSync(savedThread)).toBe(false);
+      expect(runBeforeModelCall({ invocationNum: 0 }, release)).toEqual(Answered);
+      const { updatedAt } = JSON.parse(readFileSync(savedThread, 'utf8'));
+      expect(runBeforeModelCall({ invocationNum: 1 }, release)).toEqual(Answered);
+      expect(JSON.parse(readFileSync(savedThread, 'utf8')).updatedAt).toBe(updatedAt);
+      expect(runBeforeModelCall({ invocationNum: 0 }, release)).toEqual(Answered);
+      expect(JSON.parse(readFileSync(savedThread, 'utf8')).updatedAt > updatedAt).toBe(true);
+    });
+    it('still saves the thread when the call has no number, whatever the prompt says', async () => {
+      const { savedThread, runBeforeModelCall } = await agySeat();
+      const lastUserInput = `"invocationNum":7 %s \\ 'quoted' $HOME \`id\`\n{"invocationNum":7}`;
+      expect(runBeforeModelCall({ lastUserInput })).toEqual(Answered);
+      expect(JSON.parse(readFileSync(savedThread, 'utf8')).id).toBe(conversationId);
+    });
+    it('answers the same with favo gone, and outside favo', async () => {
+      const { savedThread, runBeforeModelCall } = await agySeat();
+      expect(runBeforeModelCall({ invocationNum: 0 }, { FAVO_BIN: `${root}/no-such-favo` })).toEqual(Answered);
+      expect(runBeforeModelCall({ invocationNum: 0 }, { FAVO_ACCOUNT: '' })).toEqual(Answered);
+      expect(existsSync(savedThread)).toBe(false);
+    });
+  });
   it('shows the state of each hook', async () => {
     await installed();
     const { stdout } = await favo(['hooks']);
@@ -435,6 +491,99 @@ describe('favo on this machine', () => {
     expect(result.stdout).toContain(`home=${home}/.favo/accounts/work/claude`);
     expect(result.stdout).toContain('args=--resume abc');
     expect(result.code).toBe(3);
+  });
+  describe.skipIf(isWindows)('inside an SSH session', () => {
+    const connection = { SSH_CONNECTION: '10.0.0.1 1 10.0.0.2 22', SHELL: '/bin/bash' };
+    let ssh: Record<string, string>;
+    const shellsStarted = () => readFileSync(`${root}/shells.log`, 'utf8').trim().split('\n').length;
+
+    beforeEach(async () => {
+      const toolsFile = `${home}/.tools.sh`;
+      const path = `${fakeBin}:${root}/bun-only:/usr/bin:/bin`;
+      ssh = { ...connection, PATH: path };
+      mkdirSync(`${root}/bun-only`);
+      symlinkSync(process.execPath, `${root}/bun-only/bun`);
+      writeFileSync(toolsFile, '');
+      writeFileSync(
+        `${home}/.bash_profile`,
+        `echo started >> ${root}/shells.log\nexport PATH="${path}"\n. ${toolsFile}\n`
+      );
+      await removeFolder(`${fakeBin}/opencode`);
+      await favo(['add', 'work']);
+    });
+
+    it('starts the login shell for the first launch only, even with a provider missing', async () => {
+      for (let launch = 0; launch < 3; launch++) {
+        expect((await favo(['claude', 'work'], ssh)).stdout).toContain('fake claude');
+      }
+      expect(shellsStarted()).toBe(1);
+      expect(statSync(`${home}/.favo/login-paths.json`).mode & 0o777).toBe(0o600);
+    });
+    it('finds a provider that a file the startup files read has just put on the PATH', async () => {
+      await favo(['claude', 'work'], ssh);
+      expect((await favo(['opencode', 'work'], ssh)).stderr).toContain('is not installed here');
+      mkdirSync(`${root}/new-tools`);
+      writeFileSync(`${root}/new-tools/opencode`, '#!/bin/sh\necho opencode is here\n');
+      chmodSync(`${root}/new-tools/opencode`, 0o755);
+      writeFileSync(`${home}/.tools.sh`, `export PATH="$PATH:${root}/new-tools"\n`);
+      expect((await favo(['opencode', 'work'], ssh)).stdout).toContain('opencode is here');
+    });
+    it('starts the provider each folder puts on the PATH, not the one the last folder did', async () => {
+      const projects = ['one', 'two'].map((name) => `${root}/${name}`);
+      for (const project of projects) {
+        mkdirSync(`${project}/tools`, { recursive: true });
+        writeFileSync(`${project}/tools/claude`, `#!/bin/sh\necho claude of ${project}\n`);
+        chmodSync(`${project}/tools/claude`, 0o755);
+      }
+      writeFileSync(`${home}/.tools.sh`, 'if [ -d tools ]; then export PATH="$PWD/tools:$PATH"; fi\n');
+      for (const project of [...projects, ...projects]) {
+        expect((await favo(['claude', 'work'], ssh, project)).stdout).toContain(`claude of ${project}`);
+      }
+      expect(shellsStarted()).toBe(2);
+    });
+    it('leaves updates off as soon as a startup file says so', async () => {
+      await favo(['claude', 'work'], ssh);
+      writeFileSync(`${home}/.tools.sh`, 'export DISABLE_UPDATES=1\n');
+      const { stdout } = await favo(['update', '--skip-favo', '--providers', '--machine', 'local'], ssh);
+      expect(stdout).toContain('its updates are turned off by DISABLE_UPDATES');
+      expect(stdout).not.toContain('fake claude updating');
+    });
+    it.each([
+      ['favo update', ['update', '--machine', 'local']],
+      ['an update of the providers alone', ['update', '--skip-favo', '--providers', '--machine', 'local']],
+    ])('starts the copy the shell finds now after %s, however the next launch came in', async (_name, update) => {
+      const fromLaptop = { ...ssh, PATH: `${ssh.PATH}:/usr/games` };
+      await favo(['claude', 'work'], fromLaptop);
+      mkdirSync(`${root}/new-tools`);
+      writeFileSync(`${root}/new-tools/claude`, '#!/bin/sh\necho the new claude\n');
+      chmodSync(`${root}/new-tools/claude`, 0o755);
+      writeFileSync(`${home}/.tools.sh`, `export PATH="${root}/new-tools:$PATH"\n`);
+      expect((await favo(['claude', 'work'], fromLaptop)).stdout).toContain('fake claude');
+      await favo(update, ssh);
+      expect((await favo(['claude', 'work'], fromLaptop)).stdout).toContain('the new claude');
+    });
+    it('asks the login shell from the hook when the provider hid favo from its PATH', async () => {
+      const log = `${root}/herdr.log`;
+      const pane = { HERDR_ENV: '1', HERDR_BIN_PATH: `${fakeBin}/herdr`, HERDR_PANE_ID: 'p1', FAKE_HERDR_LOG: log };
+      const child = Bun.spawn(['bun', Main, 'hook', 'codex', '--report', '11111111-2222-4333-8444-555555555555'], {
+        env: { HOME: home, FAVO_ACCOUNT: 'work', ...pane, ...ssh, PATH: `${root}/bun-only:/usr/bin:/bin` },
+        stdin: 'ignore',
+      });
+      expect(await child.exited).toBe(0);
+      expect(readFileSync(log, 'utf8')).toContain('pane report-agent-session p1');
+      expect(shellsStarted()).toBe(1);
+    });
+    it('starts no login shell for the hook, which runs on the PATH the launch found', async () => {
+      const log = `${root}/herdr.log`;
+      const pane = { HERDR_ENV: '1', HERDR_BIN_PATH: `${fakeBin}/herdr`, HERDR_PANE_ID: 'p1', FAKE_HERDR_LOG: log };
+      const child = Bun.spawn(['bun', Main, 'hook', 'claude', '--report', '11111111-2222-4333-8444-555555555555'], {
+        env: { HOME: home, FAVO_ACCOUNT: 'work', ...pane, ...ssh },
+        stdin: 'ignore',
+      });
+      expect(await child.exited).toBe(0);
+      expect(readFileSync(log, 'utf8')).toContain('pane report-agent-session p1');
+      expect(existsSync(`${root}/shells.log`)).toBe(false);
+    });
   });
   it('starts the provider in the folder you asked for', async () => {
     mkdirSync(`${root}/project`);
@@ -650,6 +799,8 @@ describe('favo usage --tokens', () => {
       },
       'openai/gpt-test-1': { input_cost_per_token: 0.000002, output_cost_per_token: 0.000008 },
     };
+    const never = await favo(['usage', '--cost']);
+    expect(never.stdout).toContain('favo fetches it the next time this computer is online');
     const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => Response.json(table) });
     const online = await favo(['usage', '--cost'], { FAVO_PRICES_URL: `http://127.0.0.1:${server.port}/prices.json` });
     await server.stop(true);
@@ -660,6 +811,42 @@ describe('favo usage --tokens', () => {
     expect(document.prices.source).toBe('litellm');
     expect(document.days.map((day: { cost: number }) => day.cost).toSorted()).toEqual([31.5, 36]);
     expect(document.machines[0]).toMatchObject({ id: 'local', name: 'test-mac' });
+  });
+  it.skipIf(isWindows)('prints from old prices at once, and the new table lands after it has ended', async () => {
+    writeLogs(home);
+    writeFileSync(`${fakeBin}/favo`, RemoteFavo);
+    chmodSync(`${fakeBin}/favo`, 0o755);
+    const priceTable = `${home}/.favo/usage/prices.json`;
+    const rate = { input: 0.000003, output: 0.000015, cacheRead: 0.0000003, cacheWrite: 0.00000375 };
+    const old = { fetchedAt: new Date(Date.now() - 25 * 3_600_000).toISOString(), rates: { 'claude-test-1': rate } };
+    mkdirSync(`${home}/.favo/usage`, { recursive: true });
+    writeFileSync(priceTable, JSON.stringify(old));
+    const { promise: answer, resolve } = Promise.withResolvers<Response>();
+    let downloads = 0;
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      idleTimeout: 0,
+      fetch() {
+        downloads += 1;
+        return answer;
+      },
+    });
+    const env = { FAVO_PRICES_URL: `http://127.0.0.1:${server.port}/prices.json` };
+    const first = await favo(['usage', '--cost'], env);
+    const second = await favo(['usage', '--cost'], env);
+    expect(first).toMatchObject({ code: 0, stderr: '' });
+    expect(first.stdout).toContain('$31.50 at API prices');
+    expect(second).toEqual(first);
+    expect(readFileSync(priceTable, 'utf8')).toBe(JSON.stringify(old));
+    resolve(Response.json({ 'claude-test-2': { input_cost_per_token: 1, output_cost_per_token: 1 } }));
+    for (let attempt = 0; attempt < 400; attempt++) {
+      if (readFileSync(priceTable, 'utf8').includes('claude-test-2')) break;
+      await Bun.sleep(25);
+    }
+    await server.stop(true);
+    expect(readFileSync(priceTable, 'utf8')).toContain('claude-test-2');
+    expect(downloads).toBe(1);
   });
   it('refuses two pages at once, and a period on limits', async () => {
     const both = await favo(['usage', '--tokens', '--cost']);

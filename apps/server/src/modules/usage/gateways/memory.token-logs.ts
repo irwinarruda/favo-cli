@@ -7,20 +7,26 @@ const DeepestLink = 8;
 export class MemoryTokenLogs extends TokenLogs {
   readonly reads: string[] = [];
   readonly unreadable: string[] = [];
+  readonly truncated: string[] = [];
+  readonly unsettled: string[] = [];
   hold?: Promise<void>;
   private readonly texts = new Map<string, string>();
   private readonly databases = new Map<string, Map<string, unknown[]>>();
   private readonly created = new Map<string, number>();
   private readonly links = new Map<string, string>();
+  private readonly stamps = new Map<string, string>();
+  private writes = 0;
 
   write(path: string, lines: unknown[], createdAt?: number) {
     this.texts.set(path, lines.map((line) => (typeof line === 'string' ? line : JSON.stringify(line))).join('\n'));
     if (createdAt !== undefined) this.created.set(path, createdAt);
+    this.stamp(path);
   }
 
   writeTable(path: string, table: string, rows: unknown[]) {
     const tables = this.databases.get(path) ?? new Map<string, unknown[]>();
     this.databases.set(path, tables.set(table, rows));
+    this.stamp(path);
   }
 
   link(path: string, target: string) {
@@ -39,7 +45,7 @@ export class MemoryTokenLogs extends TokenLogs {
       .filter((path) => isDeep || !path.slice(folder.length + 1).includes('/'))
       .filter((path) => suffixes.some((suffix) => path.endsWith(suffix)))
       .toSorted()
-      .map((path) => ({ path, realPath: this.realPathOf(path), createdAt: this.created.get(this.realPathOf(path)) }));
+      .map((path) => this.fileOf(path));
     return { root, files };
   }
 
@@ -54,7 +60,7 @@ export class MemoryTokenLogs extends TokenLogs {
         return child.length > 0 && !child.includes('/');
       })
       .toSorted()
-      .map((path) => ({ path, realPath: this.realPathOf(path), createdAt: this.created.get(this.realPathOf(path)) }));
+      .map((path) => this.fileOf(path));
     return { root, files };
   }
 
@@ -68,6 +74,9 @@ export class MemoryTokenLogs extends TokenLogs {
     for (const line of text.split('\n')) {
       if (markers.some((marker) => line.includes(marker))) onLine(line);
     }
+    if (this.truncated.includes(path)) {
+      throw new DomainError(DomainErrorCode.logUnreadable, `Could not read ${path}: it ends before its last line`);
+    }
   }
 
   async rows(path: string, tables: TokenTable[], onRow: (row: unknown) => void) {
@@ -80,6 +89,17 @@ export class MemoryTokenLogs extends TokenLogs {
     for (const { name } of tables) {
       for (const row of database.get(name) ?? []) onRow(row);
     }
+  }
+
+  private stamp(path: string) {
+    this.writes += 1;
+    this.stamps.set(path, `write-${this.writes}`);
+  }
+
+  private fileOf(path: string) {
+    const realPath = this.realPathOf(path);
+    const stamp = this.unsettled.includes(path) ? undefined : this.stamps.get(realPath);
+    return { path, realPath, createdAt: this.created.get(realPath), stamp };
   }
 
   private reachablePaths() {

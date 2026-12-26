@@ -17,6 +17,11 @@ function sh(script: string) {
   return { command: 'sh', args: ['-c', script] };
 }
 
+function stopLeftover(stdout: string) {
+  const pid = Number(stdout.split('\n')[0]);
+  if (pid > 0) process.kill(pid);
+}
+
 describe.skipIf(process.platform === 'win32')('the process runner', () => {
   it('keeps a bounded tail of what a command prints', async () => {
     const bytes = MaximumLineBytes + 1024;
@@ -26,6 +31,44 @@ describe.skipIf(process.platform === 'win32')('the process runner', () => {
     expect(result.stdout).toHaveLength(MaximumLineBytes);
     expect(result.stderr).toHaveLength(64 * 1024);
     expect(result.code).toBe(0);
+  });
+  it.concurrent('ends with the command, keeping what it printed, when something it started holds the pipes', async () => {
+    const result = await runner.run(sh('sleep 30 & echo $!; echo hi; echo careful >&2; exit 3'));
+    stopLeftover(result.stdout);
+    expect(result).toEqual({ code: 3, stdout: expect.stringMatching(/^\d+\nhi\n$/), stderr: 'careful\n' });
+  });
+  it.concurrent('keeps reading after the command ended for as long as text arrives', async () => {
+    const result = await runner.run(sh('(for i in 1 2 3; do sleep 0.5; echo $i; done) & echo early'));
+    expect(result).toEqual({ code: 0, stdout: 'early\n1\n2\n3\n', stderr: '' });
+  });
+  it.concurrent('stops reading from something the command left behind that never goes quiet', async () => {
+    const result = await runner.run(sh('(while sleep 0.2; do echo tick || exit; done) & echo early'));
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain('tick\n');
+  }, 15_000);
+  it.concurrent('ends at its timeout when something the command started holds the pipes', async () => {
+    const result = await runner.run({ ...sh('sleep 30 & echo $!; wait'), timeoutMs: 200 });
+    stopLeftover(result.stdout);
+    expect(result.code).toBe(143);
+  });
+  it.concurrent('ends at its timeout when the command ignores the request to stop', async () => {
+    const script = `trap '' TERM; echo started; while :; do sleep 0.1; done`;
+    const result = await runner.run({ ...sh(script), timeoutMs: 200 });
+    expect(result).toEqual({ code: 137, stdout: 'started\n', stderr: '' });
+  });
+  it.concurrent('gives a command without a timeout all the time it takes', async () => {
+    const result = await runner.run(sh('sleep 1.5; echo done'));
+    expect(result).toEqual({ code: 0, stdout: 'done\n', stderr: '' });
+  });
+  it('does not wait after a command that left nothing behind', async () => {
+    const startedAt = performance.now();
+    await runner.run(sh('echo hi'));
+    expect(performance.now() - startedAt).toBeLessThan(900);
+  });
+  it('can run a command away from the terminal, and still reads its answer', async () => {
+    const leads = sh('test "$(ps -o pgid= -p $$ | tr -d " ")" = $$ && echo alone || echo together');
+    expect((await runner.run(leads)).stdout).toBe('together\n');
+    expect((await runner.run({ ...leads, isAwayFromTerminal: true })).stdout).toBe('alone\n');
   });
   it('leaves a detached process running with what it was given', async () => {
     const file = `${tmpdir()}/favo-detach-${process.pid}-${Date.now()}`;

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ProviderId } from '#domain/providers/provider';
 import type { TokenHour, TokenLedger, TokenSeat } from '#domain/usage/token-usage';
 
-export type TokenLogFile = { path: string; realPath: string; createdAt?: number };
+export type TokenLogFile = { path: string; realPath: string; createdAt?: number; stamp?: string };
 
 export type TokenLogFolder = { root?: string; files: TokenLogFile[] };
 

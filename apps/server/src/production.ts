@@ -27,7 +27,7 @@ import { favoPathsOf } from '@/shared/config/favo-paths';
 
 const FavoBinaryName = 'favo';
 
-export function createProductionServer(env: Record<string, string | undefined>) {
+export function createProductionServer(env: Record<string, string | undefined>, { isPathResolved = false } = {}) {
   const isWindows = platform() === 'win32';
   const home = forwardSlashes(env.HOME ?? homedir());
   const paths = favoPathsOf({
@@ -37,21 +37,29 @@ export function createProductionServer(env: Record<string, string | undefined>) 
     isWindows,
   });
   const processes = new BunProcessRunner(env, isWindows);
+  const fileSystem = new NodeFileSystem(platform());
+  const clock = new SystemClock();
   const inheritedPath = [env.PATH ?? '', `${home}/.local/bin`].join(delimiter);
   const isInSshSession = env.SSH_CONNECTION !== undefined || env.FAVO_LOGIN_SHELL !== undefined;
   const needsLoginShell = isInSshSession && !isWindows;
   const shell = needsLoginShell
-    ? new LoginShellEnvironment(processes, env.SHELL ?? '/bin/sh', inheritedPath)
+    ? new LoginShellEnvironment(processes, fileSystem, clock, {
+        command: env.SHELL ?? '/bin/sh',
+        home,
+        directory: process.cwd(),
+        inheritedPath,
+        savedPathsFile: paths.loginPathsFile,
+        isPathResolved,
+      })
     : new InheritedShellEnvironment(inheritedPath);
   const ssh = new OpenSsh(processes);
   const name = (env.FAVO_HOSTNAME ?? hostname()).split('.')[0]!.toLowerCase();
-  const fileSystem = new NodeFileSystem(platform());
   return createServer(
     {
       fileSystem,
       processes,
       shell,
-      clock: new SystemClock(),
+      clock,
       clis: {
         [ProviderId.claude]: new ClaudeProviderCli(processes),
         [ProviderId.codex]: new CodexProviderCli(processes),
@@ -68,7 +76,7 @@ export function createProductionServer(env: Record<string, string | undefined>) 
       releaseAssets: new GithubReleaseAssets(),
       desktopApps: desktopAppsFor(isInSshSession),
       herdr: new CliHerdr(processes),
-      tokenLogs: new DiskTokenLogs(),
+      tokenLogs: new DiskTokenLogs(platform()),
       priceSource: new LitellmPriceSource(env.FAVO_PRICES_URL),
     },
     {

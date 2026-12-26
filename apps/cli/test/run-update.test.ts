@@ -4,7 +4,7 @@ import { installHooks } from '@favo/contracts/rpc/hooks/install-hooks';
 import { addMachine } from '@favo/contracts/rpc/machines/add-machine';
 import { listProviderVersions } from '@favo/contracts/rpc/updates/list-provider-versions';
 import { FavoVersion } from '@favo/contracts/version';
-import { HookVersion } from '@favo/domain/hooks/provider-hook';
+import { HookVersions } from '@favo/domain/hooks/provider-hook';
 import { installPlanFor } from '@favo/domain/machines/remote-commands';
 import { decodeArguments, type TerminalPlan } from '@favo/domain/terminal/terminal-plan';
 import { BuiltInThemes } from '@favo/domain/themes/built-in-themes';
@@ -181,9 +181,9 @@ describe('favo update, on this computer', () => {
     await seedClaudeBase(server.fileSystem);
     await server.client.call(installHooks, {});
     const text = await server.fileSystem.readText(Settings);
-    await server.fileSystem.writePrivateText(Settings, text!.replaceAll(`claude:${HookVersion}`, 'claude:0'));
+    await server.fileSystem.writePrivateText(Settings, text!.replaceAll(`claude:${HookVersions.claude}`, 'claude:0'));
     await server.run('update', '--skip-favo');
-    expect(await server.fileSystem.readText(Settings)).toContain(`favo-hook:claude:${HookVersion}`);
+    expect(await server.fileSystem.readText(Settings)).toContain(`favo-hook:claude:${HookVersions.claude}`);
   });
   it('keeps a failure on screen when the report is held', async () => {
     const server = await updater();

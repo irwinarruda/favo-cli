@@ -14,6 +14,7 @@ export function favoPathsOf(input: { home: string; favoHome?: string; configHome
     running: `${root}/running`,
     updates: `${root}/updates`,
     runtime: `${root}/runtime`,
+    nativeLibrary: `${root}/native`,
     trash: `${root}/trash`,
     assets: `${root}/assets`,
     versionedAssets: `${root}/assets/${FavoVersion}`,
@@ -21,11 +22,14 @@ export function favoPathsOf(input: { home: string; favoHome?: string; configHome
     themes: `${root}/themes`,
     usage: `${root}/usage`,
     tokenUsageFile: `${root}/usage/tokens.json`,
+    tokenReadingsFile: `${root}/usage/token-readings.json`,
     priceTableFile: `${root}/usage/prices.json`,
+    priceAttemptFile: `${root}/usage/price-attempt.json`,
     keptTokenUsage: `${root}/usage/machines`,
     emptyFolder: `${root}/empty`,
     temp: `${root}/tmp`,
     machinesFile: `${root}/machines.json`,
     configFile: `${root}/config.json`,
+    loginPathsFile: `${root}/login-paths.json`,
   };
 }

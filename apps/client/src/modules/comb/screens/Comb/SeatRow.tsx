@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
 import { appBadgeOf } from '@/modules/comb/screens/Comb/appMark';
 import { Spinner } from '@/shared/components/Spinner';
@@ -18,7 +19,7 @@ function AppBadge({ seat }: { seat: Seat }) {
   );
 }
 
-export function SeatRow({ seat }: { seat: Seat }) {
+export const SeatRow = memo(function SeatRow({ seat }: { seat: Seat }) {
   const colors = useApp((state) => state.colors);
   const isSelected = useApp((state) => state.selectedRow?.key === seat.key);
   const selectRow = useApp((state) => state.selectRow);
@@ -64,4 +65,4 @@ export function SeatRow({ seat }: { seat: Seat }) {
       )}
     </box>
   );
-}
+});

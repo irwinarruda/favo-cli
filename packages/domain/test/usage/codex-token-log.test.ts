@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { createCodexRollout, readCodexTokenLine } from '#domain/usage/codex-token-log';
-import { createTokenLedger, tokenRowsOf } from '#domain/usage/token-usage';
+import { createTokenReading, tokenRowsOf } from '#domain/usage/token-usage';
+import { ledgerOf } from './ledger-of';
 
 const Start = Date.parse('2026-11-10T14:00:00.000Z');
 
@@ -35,9 +36,10 @@ function usageRecord(seconds: number, usage: Counters) {
 }
 
 function read(...lines: string[]) {
-  const ledger = createTokenLedger('personal');
+  const reading = createTokenReading();
   const rollout = createCodexRollout('rollout-a');
-  for (const line of lines) readCodexTokenLine(ledger, rollout, line);
+  for (const line of lines) readCodexTokenLine(reading, rollout, line);
+  const ledger = ledgerOf('personal', reading);
   const rows = tokenRowsOf(ledger, 'codex');
   const sum = (field: 'input' | 'cacheRead' | 'cacheWrite' | 'output' | 'sessions') =>
     rows.reduce((total, row) => total + row[field], 0);
@@ -113,10 +115,10 @@ describe('a Codex rollout', () => {
   });
   it('reads the session from the first session_meta only', () => {
     const copied = meta(2, { id: 'session-ancestor' });
-    const second = createTokenLedger();
+    const second = createTokenReading();
     const rollout = createCodexRollout('rollout-a');
     for (const line of [meta(0), copied, turn(3), count(10, First, First)]) readCodexTokenLine(second, rollout, line);
-    expect([...second.entries.values()][0]?.session).toBe('session-a');
+    expect(second.entries[0]?.session).toBe('session-a');
   });
   it('waits for a model before counting', () => {
     const { requests } = read(meta(0), count(10, First, First));

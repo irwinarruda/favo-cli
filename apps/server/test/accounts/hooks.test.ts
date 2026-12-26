@@ -7,7 +7,7 @@ import { addMachine } from '@favo/contracts/rpc/machines/add-machine';
 import { installMachine } from '@favo/contracts/rpc/machines/install-machine';
 import { provisionSeat } from '@favo/contracts/rpc/seats/provision-seat';
 import { repairSeats } from '@favo/contracts/rpc/seats/repair-seats';
-import { HookVersion } from '@favo/domain/hooks/provider-hook';
+import { HookVersions } from '@favo/domain/hooks/provider-hook';
 import { installPlanFor } from '@favo/domain/machines/remote-commands';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { EntryKind } from '@favo/domain/sharing/shared-item';
@@ -46,7 +46,7 @@ describe('favo hooks install', () => {
     expect(await fileSystem.readText(Settings)).toContain('favo-hook:claude');
     expect(await fileSystem.readText(CodexHooks)).toContain('favo-hook:codex');
     expect(await fileSystem.readText(AntigravityHooks)).toContain('favo-hook:antigravity');
-    expect(await fileSystem.readText(Plugin)).toContain(`favo-hook:opencode:${HookVersion}`);
+    expect(await fileSystem.readText(Plugin)).toContain(`favo-hook:opencode:${HookVersions.opencode}`);
   });
   it('skips a provider that is not installed, and says so', async () => {
     const { client, fileSystem } = await serverWithSeat({ installed: ['claude'] });
@@ -156,7 +156,7 @@ describe('favo sync', () => {
     const server = await serverWithSeat();
     await server.client.call(installHooks, {});
     const text = await server.fileSystem.readText(Settings);
-    await server.fileSystem.writePrivateText(Settings, text!.replaceAll(`claude:${HookVersion}`, 'claude:0'));
+    await server.fileSystem.writePrivateText(Settings, text!.replaceAll(`claude:${HookVersions.claude}`, 'claude:0'));
     return server;
   }
 
@@ -168,6 +168,26 @@ describe('favo sync', () => {
     const { client } = await serverWithOldHook();
     await client.call(repairSeats, {});
     expect(stateOf(await client.call(listHooks, {}), 'claude')).toBe('current');
+  });
+  it('refreshes the Antigravity hook without touching the others, so Codex does not ask for trust again', async () => {
+    const { client, fileSystem } = await serverWithSeat();
+    await client.call(installHooks, {});
+    function others() {
+      return Promise.all([Settings, CodexHooks, Plugin].map((path) => fileSystem.readText(path)));
+    }
+    const before = await others();
+    const older = { type: 'command', command: 'sh -c true favo-hook:antigravity:1', timeout: 5 };
+    const mine = { Stop: [{ type: 'command', command: 'notify' }] };
+    const old = JSON.stringify({ mine, favo: { enabled: false, PreInvocation: [older] } });
+    await fileSystem.writePrivateText(AntigravityHooks, old);
+    expect(stateOf(await client.call(listHooks, {}), 'antigravity')).toBe('outdated');
+    await client.call(repairSeats, {});
+    expect(stateOf(await client.call(listHooks, {}), 'antigravity')).toBe('current');
+    const refreshed = JSON.parse((await fileSystem.readText(AntigravityHooks))!);
+    expect(refreshed.mine).toEqual(mine);
+    expect(refreshed.favo.enabled).toBe(false);
+    expect(refreshed.favo.PreInvocation).toHaveLength(1);
+    expect(await others()).toEqual(before);
   });
   it('never installs a hook you did not ask for', async () => {
     const { client, fileSystem } = await serverWithSeat();
@@ -273,9 +293,9 @@ describe('another machine', () => {
     await mac.client.call(installHooks, {});
     await devbox.client.call(installHooks, {});
     const text = await devbox.fileSystem.readText(Settings);
-    await devbox.fileSystem.writePrivateText(Settings, text!.replaceAll(`claude:${HookVersion}`, 'claude:0'));
+    await devbox.fileSystem.writePrivateText(Settings, text!.replaceAll(`claude:${HookVersions.claude}`, 'claude:0'));
     await mac.client.call(installMachine, { id: 'devbox' });
-    expect(await devbox.fileSystem.readText(Settings)).toContain(`favo-hook:claude:${HookVersion}`);
+    expect(await devbox.fileSystem.readText(Settings)).toContain(`favo-hook:claude:${HookVersions.claude}`);
   });
   it('does not put back hooks you took out there when favo updates itself', async () => {
     const { mac, devbox } = await fleet();
@@ -292,9 +312,9 @@ describe('another machine', () => {
     const { mac, devbox } = await fleet();
     await devbox.client.call(installHooks, {});
     const text = await devbox.fileSystem.readText(Settings);
-    await devbox.fileSystem.writePrivateText(Settings, text!.replaceAll(`claude:${HookVersion}`, 'claude:0'));
+    await devbox.fileSystem.writePrivateText(Settings, text!.replaceAll(`claude:${HookVersions.claude}`, 'claude:0'));
     await mac.client.call(installMachine, { id: 'devbox' });
-    expect(await devbox.fileSystem.readText(Settings)).toContain(`favo-hook:claude:${HookVersion}`);
+    expect(await devbox.fileSystem.readText(Settings)).toContain(`favo-hook:claude:${HookVersions.claude}`);
   });
   it('adds no hook to a provider that has none when favo updates itself', async () => {
     const { mac, devbox } = await fleet();
