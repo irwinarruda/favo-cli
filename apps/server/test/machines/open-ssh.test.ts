@@ -19,6 +19,11 @@ describe('calling ssh', () => {
     new OpenSsh(processes).open('bee@box', 'favo serve --stdio');
     expect(endOfOptionsBefore(processes.calls[0]!.args, 'bee@box')).toBe(true);
   });
+  it('leaves a shared connection to the ssh that opened it, without cutting off its other sessions', async () => {
+    const processes = new ScriptedProcessRunner();
+    await new OpenSsh(processes).stopSharing('bee@box');
+    expect(processes.calls[0]).toEqual({ command: 'ssh', args: ['-O', 'stop', '--', 'bee@box'], timeoutMs: 2_000 });
+  });
   it('ends the options before both paths of an upload', async () => {
     const processes = new ScriptedProcessRunner();
     await new OpenSsh(processes).upload('bee@box', '/assets/favo', '.favo/bin/favo.new');

@@ -42,7 +42,12 @@ export class TerminalService {
     if (params.machineId !== undefined && params.machineId !== LocalMachineId) {
       if (!isPersonalAccount(params.account)) assertAccountName(params.account);
       const machine = await this.machines.requireRemote(params.machineId);
-      const { state } = await this.machines.status(machine.id);
+      const { state, message, hasConnectTimedOut } = await this.machines.status(machine.id);
+      assertDomain(
+        !hasConnectTimedOut,
+        DomainErrorCode.machineConnectTimedOut,
+        message ?? `${machine.name} did not answer.`
+      );
       assertDomain(
         state !== MachineState.outdated,
         DomainErrorCode.machineOutdated,

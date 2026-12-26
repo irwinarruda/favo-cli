@@ -68,6 +68,9 @@ export class BunProcessRunner extends ProcessRunner {
         listeners.push(listener);
       },
       exited: Promise.race([failed.promise, child.exited.then(async (code) => ({ code, stderr: await stderr }))]),
+      end() {
+        void endInput(child.stdin).catch(failWith);
+      },
       kill() {
         child.kill();
       },
@@ -120,4 +123,8 @@ export class BunProcessRunner extends ProcessRunner {
 async function writeLine(input: Bun.FileSink, line: string) {
   await input.write(`${line}\n`);
   await input.flush();
+}
+
+async function endInput(input: Bun.FileSink) {
+  await input.end();
 }

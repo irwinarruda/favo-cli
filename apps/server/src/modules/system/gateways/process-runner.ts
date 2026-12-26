@@ -13,6 +13,7 @@ export type PipedProcess = {
   write(line: string): void;
   onLine(listener: (line: string) => void): void;
   exited: Promise<{ code: number; stderr: string; failure?: string }>;
+  end(): void;
   kill(): void;
 };
 
