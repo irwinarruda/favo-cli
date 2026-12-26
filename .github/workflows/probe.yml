@@ -32,4 +32,11 @@ jobs:
           sys=$(uname -s | tr A-Z a-z); arch=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')
           curl -fsSL https://github.com/irwinarruda/favo-cli/releases/download/v0.21.0/favo-$sys-$arch.gz | gunzip > dist/favo-021 && chmod +x dist/favo-021
           ls -la dist
-      - run: python3 probe/one.py
+      - name: real CLIs
+        run: |
+          mkdir -p "$RUNNER_TEMP/npm" && cd "$RUNNER_TEMP/npm" && npm init -y >/dev/null && npm i @anthropic-ai/claude-code @openai/codex opencode-ai >/dev/null
+          if [ "$(uname)" = Darwin ]; then brew install --cask antigravity-cli >/dev/null 2>&1 || true; b=$(command -v agy || true); [ -n "$b" ] && ln -s "$b" node_modules/.bin/agy; fi
+          ln -s "$(command -v node)" node_modules/.bin/node
+          ls -la node_modules/.bin
+          echo "REAL=$PWD/node_modules/.bin" >> "$GITHUB_ENV"
+      - run: python3 probe/two.py
