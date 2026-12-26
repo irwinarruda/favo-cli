@@ -33,3 +33,5 @@ curl -fsSL https://favo.irwinarruda.com/install.ps1 | cmp - scripts/install.ps1
 ## Look
 
 It follows [irwin-ui](https://github.com/irwinarruda/irwin-ui). `src/favo.css` is a copy of `app/favo.css` from [favo-theme](https://github.com/irwinarruda/favo-theme), so change it there and copy it again. The page uses its `sand` neutral, which is Favo Honey in dark and Favo Wax in light. The logos and screenshots come from `docs/assets`. The fonts are Chakra Petch, IBM Plex Sans and JetBrains Mono, under the SIL Open Font License, with each license beside them.
+
+The page is as wide as a screenshot, 1177 px, so on a desktop every picture shows its own pixels. The first one is whole. Beside a section's text, and on phones, a picture is cropped to what that section is about: `object-position` in `src/page.css` says where, so check it after retaking a screenshot.

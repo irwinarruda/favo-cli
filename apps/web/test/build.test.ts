@@ -47,7 +47,7 @@ describe('the built site', () => {
   });
   it('shows the same install commands as the README', () => {
     const readme = readFileSync(join(Repository, 'README.md'), 'utf8');
-    const text = page.replaceAll(/<\/?b>/g, '');
+    const text = page.replaceAll(/<\/?b>|<wbr ?\/?>/g, '');
     for (const command of [
       'curl -fsSL https://favo.irwinarruda.com/install.sh | bash',
       'irm https://favo.irwinarruda.com/install.ps1 | iex',
