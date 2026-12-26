@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { createReadStream } from 'node:fs';
 import { open, readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { createZstdDecompress } from 'node:zlib';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import type { TokenLogFolder } from '@favo/domain/usage/token-log-files';
@@ -12,7 +13,8 @@ const CompressedSuffix = '.zst';
 const LineBreak = 10;
 const WholeFileLimitBytes = 32 * 1024 * 1024;
 const StreamChunkBytes = 1024 * 1024;
-const LongestTurnMs = 50;
+const LongestTurnMs = 8;
+const TurnsPerKey = 5;
 const TableQuery = "select 1 from sqlite_master where type = 'table' and name = ?";
 
 export class DiskTokenLogs extends TokenLogs {
@@ -81,7 +83,7 @@ export class DiskTokenLogs extends TokenLogs {
         for (const row of database.query(query).iterate()) {
           onRow(row);
           if (performance.now() - turnStartedAt < this.longestTurnMs) continue;
-          await Bun.sleep(0);
+          for (let given = 0; given < TurnsPerKey; given += 1) await nextTurn();
           turnStartedAt = performance.now();
         }
       }

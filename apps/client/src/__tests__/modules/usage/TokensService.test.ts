@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
+import type { TokenPrices } from '@favo/domain/usage/token-prices';
 import { mockDb, TokenSeats, tokenRowOf } from '@/__tests__/db';
 import { getApp } from '@/__tests__/utils/getApp';
 import { useApp } from '@/shared/stores/app';
@@ -104,6 +105,23 @@ describe('reading tokens', () => {
     expect(app.state.tokenReadingLabel).toBe('read just now');
     resolve();
     await opening;
+  });
+  test('shows the prices it has while newer ones arrive, then the newer ones', async () => {
+    const { promise, resolve } = Promise.withResolvers<TokenPrices>();
+    const app = await openApp(() => {
+      mockDb.tokenPrices.isDue = true;
+      mockDb.priceRefresh = promise;
+    });
+    const newer = { ...mockDb.tokenPrices, isDue: false, fetchedAt: Start.toISOString() };
+    await app.state.openUsage();
+    const opening = app.state.showUsagePage('cost');
+    await Bun.sleep(5);
+    expect(app.state.tokenReport.hasPrices).toBe(true);
+    expect(app.state.tokenPrices.fetchedAt).not.toBe(newer.fetchedAt);
+    resolve(newer);
+    await opening;
+    expect(app.state.tokenPrices.fetchedAt).toBe(newer.fetchedAt);
+    expect(app.state.tokenReport.total.cost).toBeCloseTo(1066.25);
   });
   test('does not try a machine that is down', async () => {
     await openTokens();

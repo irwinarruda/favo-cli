@@ -743,6 +743,8 @@ describe('favo usage --tokens', () => {
       },
       'openai/gpt-test-1': { input_cost_per_token: 0.000002, output_cost_per_token: 0.000008 },
     };
+    const never = await favo(['usage', '--cost']);
+    expect(never.stdout).toContain('favo fetches it the next time this computer is online');
     const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => Response.json(table) });
     const online = await favo(['usage', '--cost'], { FAVO_PRICES_URL: `http://127.0.0.1:${server.port}/prices.json` });
     await server.stop(true);
@@ -753,6 +755,42 @@ describe('favo usage --tokens', () => {
     expect(document.prices.source).toBe('litellm');
     expect(document.days.map((day: { cost: number }) => day.cost).toSorted()).toEqual([31.5, 36]);
     expect(document.machines[0]).toMatchObject({ id: 'local', name: 'test-mac' });
+  });
+  it.skipIf(isWindows)('prints from old prices at once, and the new table lands after it has ended', async () => {
+    writeLogs(home);
+    writeFileSync(`${fakeBin}/favo`, RemoteFavo);
+    chmodSync(`${fakeBin}/favo`, 0o755);
+    const priceTable = `${home}/.favo/usage/prices.json`;
+    const rate = { input: 0.000003, output: 0.000015, cacheRead: 0.0000003, cacheWrite: 0.00000375 };
+    const old = { fetchedAt: new Date(Date.now() - 25 * 3_600_000).toISOString(), rates: { 'claude-test-1': rate } };
+    mkdirSync(`${home}/.favo/usage`, { recursive: true });
+    writeFileSync(priceTable, JSON.stringify(old));
+    const { promise: answer, resolve } = Promise.withResolvers<Response>();
+    let downloads = 0;
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      idleTimeout: 0,
+      fetch() {
+        downloads += 1;
+        return answer;
+      },
+    });
+    const env = { FAVO_PRICES_URL: `http://127.0.0.1:${server.port}/prices.json` };
+    const first = await favo(['usage', '--cost'], env);
+    const second = await favo(['usage', '--cost'], env);
+    expect(first).toMatchObject({ code: 0, stderr: '' });
+    expect(first.stdout).toContain('$31.50 at API prices');
+    expect(second).toEqual(first);
+    expect(readFileSync(priceTable, 'utf8')).toBe(JSON.stringify(old));
+    resolve(Response.json({ 'claude-test-2': { input_cost_per_token: 1, output_cost_per_token: 1 } }));
+    for (let attempt = 0; attempt < 400; attempt++) {
+      if (readFileSync(priceTable, 'utf8').includes('claude-test-2')) break;
+      await Bun.sleep(25);
+    }
+    await server.stop(true);
+    expect(readFileSync(priceTable, 'utf8')).toContain('claude-test-2');
+    expect(downloads).toBe(1);
   });
   it('refuses two pages at once, and a period on limits', async () => {
     const both = await favo(['usage', '--tokens', '--cost']);
