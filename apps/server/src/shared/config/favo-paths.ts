@@ -14,6 +14,7 @@ export function favoPathsOf(input: { home: string; favoHome?: string; configHome
     running: `${root}/running`,
     updates: `${root}/updates`,
     runtime: `${root}/runtime`,
+    nativeLibrary: `${root}/native`,
     trash: `${root}/trash`,
     assets: `${root}/assets`,
     versionedAssets: `${root}/assets/${FavoVersion}`,

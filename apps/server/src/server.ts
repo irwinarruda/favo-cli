@@ -188,6 +188,7 @@ export function createServer(gateways: ServerGateways, options: ServerOptions) {
   router.forwardWith((request) => machines.forward(request));
   return {
     router,
+    paths,
     prepare: () => fileSystem.ensurePrivateDirectory(paths.root),
     close() {
       limits.stop();
