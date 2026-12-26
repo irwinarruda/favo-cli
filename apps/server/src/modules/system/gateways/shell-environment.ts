@@ -6,4 +6,6 @@ export abstract class ShellEnvironment {
   }
 
   async refresh(): Promise<void> {}
+
+  async forget(): Promise<void> {}
 }

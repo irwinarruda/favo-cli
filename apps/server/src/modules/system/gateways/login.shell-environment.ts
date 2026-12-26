@@ -21,7 +21,8 @@ const StartupFiles = [
   '.zlogin',
   '.config/fish/config.fish',
 ];
-const SavedPaths = z.record(z.string(), z.strictObject({ path: z.string().min(1), savedAt: z.number() }));
+const SavedPath = z.strictObject({ path: z.string().min(1), savedAt: z.number() });
+const SavedPaths = z.record(z.string(), SavedPath);
 
 type LoginShell = {
   command: string;
@@ -29,12 +30,13 @@ type LoginShell = {
   directory: string;
   inheritedPath: string;
   savedPathsFile: string;
+  isPathResolved?: boolean;
 };
 
 export const ShellProbe = `printf '${Marker}%s' ${ProbedVariables.map((name) => `"$${name}"`).join(' ')}; printf '${Marker}'`;
 
 export class LoginShellEnvironment extends ShellEnvironment {
-  private saved?: Promise<string | undefined>;
+  private saved?: Promise<z.infer<typeof SavedPath> | undefined>;
   private probing?: Promise<Record<string, string>>;
 
   constructor(
@@ -60,6 +62,13 @@ export class LoginShellEnvironment extends ShellEnvironment {
     await this.probed();
   }
 
+  override async forget() {
+    try {
+      this.saved = undefined;
+      await this.fileSystem.unlink(this.shell.savedPathsFile);
+    } catch {}
+  }
+
   private probed() {
     this.probing ??= this.probe();
     return this.probing;
@@ -80,14 +89,16 @@ export class LoginShellEnvironment extends ShellEnvironment {
     return variables;
   }
 
-  private savedPath() {
+  private async savedPath() {
+    if (this.shell.isPathResolved) return this.shell.inheritedPath;
     this.saved ??= this.readSavedPath();
-    return this.saved;
+    const saved = await this.saved;
+    return saved && this.isUnexpired(saved.savedAt) ? saved.path : undefined;
   }
 
   private async readSavedPath() {
     const [key, saved] = await Promise.all([this.savedPathKey(), this.unexpiredPaths()]);
-    return saved[key]?.path;
+    return saved[key];
   }
 
   private async save(key: string, path: string) {
@@ -100,10 +111,12 @@ export class LoginShellEnvironment extends ShellEnvironment {
   private async unexpiredPaths() {
     const text = await this.fileSystem.readText(this.shell.savedPathsFile);
     const { data = {} } = SavedPaths.safeParse(parseJson(text ?? ''));
+    return Object.fromEntries(Object.entries(data).filter(([, { savedAt }]) => this.isUnexpired(savedAt)));
+  }
+
+  private isUnexpired(savedAt: number) {
     const now = this.clock.now().getTime();
-    return Object.fromEntries(
-      Object.entries(data).filter(([, { savedAt }]) => savedAt <= now && now - savedAt < SavedPathLifetimeMs)
-    );
+    return savedAt <= now && now - savedAt < SavedPathLifetimeMs;
   }
 
   private async savedPathKey() {

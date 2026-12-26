@@ -62,7 +62,12 @@ export class ProviderUpdatesService {
     private readonly pid: number
   ) {}
 
+  async forgetSavedPaths() {
+    await this.shell.forget();
+  }
+
   async list(provider?: ProviderId) {
+    await this.forgetSavedPaths();
     await this.shell.refresh();
     const views = await Promise.all(this.chosen(provider).map((id) => this.viewOf(id)));
     return views.filter((view) => view !== undefined);

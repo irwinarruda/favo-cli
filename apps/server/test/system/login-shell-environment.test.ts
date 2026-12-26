@@ -32,7 +32,7 @@ function computer() {
     fileSystem,
     clock,
     shellSays,
-    newFavo: (shell: Partial<typeof Zsh> = {}) =>
+    newFavo: (shell: Partial<typeof Zsh & { isPathResolved: boolean }> = {}) =>
       new LoginShellEnvironment(processes, fileSystem, clock, { ...Zsh, ...shell }),
     wait(minutes: number) {
       clock.instant = new Date(clock.instant.getTime() + minutes * Minute);
@@ -88,6 +88,38 @@ describe('the PATH the login shell gave last time', () => {
     expect(await newFavo().path()).toBe('/old');
     wait(1);
     expect(await newFavo().path()).toBe('/new');
+  });
+  it('lasts an hour in a favo that stays open too', async () => {
+    const { processes, shellSays, newFavo, wait } = computer();
+    shellSays(answerOf('/old'));
+    await newFavo().path();
+    shellSays(answerOf('/new'));
+    const comb = newFavo();
+    expect(await comb.path()).toBe('/old');
+    wait(60);
+    expect(await comb.path()).toBe('/new');
+    expect(await comb.path()).toBe('/new');
+    expect(processes.calls).toHaveLength(2);
+  });
+  it('is forgotten for every folder and every inherited PATH at once', async () => {
+    const { fileSystem, shellSays, newFavo } = computer();
+    const others = [{ inheritedPath: '/other' }, { directory: `${Home}/other` }];
+    shellSays(answerOf('/old'));
+    for (const other of [{}, ...others]) await newFavo(other).path();
+    shellSays(answerOf('/new'));
+    const shell = newFavo();
+    expect(await shell.path()).toBe('/old');
+    await shell.forget();
+    expect(await fileSystem.readText(SavedPathsFile)).toBeUndefined();
+    expect(await shell.path()).toBe('/new');
+    for (const other of others) expect(await newFavo(other).path()).toBe('/new');
+  });
+  it('can be forgotten when nothing was saved', async () => {
+    const { shellSays, newFavo } = computer();
+    shellSays(answerOf('/tools'));
+    const shell = newFavo();
+    await shell.forget();
+    expect(await shell.path()).toBe('/tools');
   });
   it('is not trusted when the clock went back', async () => {
     const { shellSays, newFavo, wait } = computer();
@@ -181,5 +213,20 @@ describe('the PATH the login shell gave last time', () => {
     fileSystem.replaceText = () => Promise.reject(new Error('read-only disk'));
     shellSays(answerOf('/tools'));
     expect(await newFavo().path()).toBe('/tools');
+  });
+});
+
+describe('a PATH the launch already found', () => {
+  it('is used as it is, without asking the shell', async () => {
+    const { processes, newFavo } = computer();
+    expect(await newFavo({ isPathResolved: true }).path()).toBe('/inherited');
+    expect(processes.calls).toHaveLength(0);
+  });
+  it('gives way to the shell when something is missing from it', async () => {
+    const { shellSays, newFavo } = computer();
+    shellSays(answerOf('/tools'));
+    const shell = newFavo({ isPathResolved: true });
+    await shell.refresh();
+    expect(await shell.path()).toBe('/tools');
   });
 });

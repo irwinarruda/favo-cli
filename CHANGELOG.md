@@ -6,7 +6,7 @@
 
 - `favo list` and `favo machine list` show each machine as soon as it and the ones above it have answered, so a machine that is asleep or switched off no longer keeps the screen empty. The order stays the same, and `--json` still prints once at the end.
 - For a machine where the connection attempt itself timed out, `favo list --json` and `favo machine list --json` now also say `"hasConnectTimedOut": true`.
-- Over SSH, favo no longer runs your whole login shell each time you start a provider: it remembers the `PATH` your shell gave in each folder for up to an hour, privately in `~/.favo`. It asks again when you edit a startup file in your home folder such as `.zshrc` or `.bashrc`, before it says a provider is not installed, and on every `favo update`. A change in another file those load, or in a project's `.nvmrc`, can take up to an hour to be noticed; `favo update`, run in that folder, picks it up at once.
+- Over SSH, favo no longer runs your whole login shell each time you start a provider: it remembers the `PATH` your shell gave in each folder for up to an hour, privately in `~/.favo`. It asks again when you edit a startup file in your home folder such as `.zshrc` or `.bashrc`, before it says a provider is not installed, and on every `favo update`. A change in another file those load, or in a project's `.nvmrc`, can take up to an hour to be noticed; `favo update` picks it up at once. A startup file that asks you something, such as an `ssh-add` passphrase, can no longer do so while favo reads the `PATH`.
 
 ### Fixed
 

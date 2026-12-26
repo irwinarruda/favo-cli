@@ -492,6 +492,31 @@ describe('favo on this machine', () => {
       expect(stdout).toContain('its updates are turned off by DISABLE_UPDATES');
       expect(stdout).not.toContain('fake claude updating');
     });
+    it.each([
+      ['favo update', ['update', '--machine', 'local']],
+      ['an update of the providers alone', ['update', '--skip-favo', '--providers', '--machine', 'local']],
+    ])('starts the copy the shell finds now after %s, however the next launch came in', async (_name, update) => {
+      const fromLaptop = { ...ssh, PATH: `${ssh.PATH}:/usr/games` };
+      await favo(['claude', 'work'], fromLaptop);
+      mkdirSync(`${root}/new-tools`);
+      writeFileSync(`${root}/new-tools/claude`, '#!/bin/sh\necho the new claude\n');
+      chmodSync(`${root}/new-tools/claude`, 0o755);
+      writeFileSync(`${home}/.tools.sh`, `export PATH="${root}/new-tools:$PATH"\n`);
+      expect((await favo(['claude', 'work'], fromLaptop)).stdout).toContain('fake claude');
+      await favo(update, ssh);
+      expect((await favo(['claude', 'work'], fromLaptop)).stdout).toContain('the new claude');
+    });
+    it('asks the login shell from the hook when the provider hid favo from its PATH', async () => {
+      const log = `${root}/herdr.log`;
+      const pane = { HERDR_ENV: '1', HERDR_BIN_PATH: `${fakeBin}/herdr`, HERDR_PANE_ID: 'p1', FAKE_HERDR_LOG: log };
+      const child = Bun.spawn(['bun', Main, 'hook', 'codex', '--report', '11111111-2222-4333-8444-555555555555'], {
+        env: { HOME: home, FAVO_ACCOUNT: 'work', ...pane, ...ssh, PATH: `${root}/bun-only:/usr/bin:/bin` },
+        stdin: 'ignore',
+      });
+      expect(await child.exited).toBe(0);
+      expect(readFileSync(log, 'utf8')).toContain('pane report-agent-session p1');
+      expect(shellsStarted()).toBe(1);
+    });
     it('starts no login shell for the hook, which runs on the PATH the launch found', async () => {
       const log = `${root}/herdr.log`;
       const pane = { HERDR_ENV: '1', HERDR_BIN_PATH: `${fakeBin}/herdr`, HERDR_PANE_ID: 'p1', FAKE_HERDR_LOG: log };

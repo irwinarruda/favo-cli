@@ -41,7 +41,7 @@ export function createProductionServer(env: Record<string, string | undefined>, 
   const clock = new SystemClock();
   const inheritedPath = [env.PATH ?? '', `${home}/.local/bin`].join(delimiter);
   const isInSshSession = env.SSH_CONNECTION !== undefined || env.FAVO_LOGIN_SHELL !== undefined;
-  const needsLoginShell = isInSshSession && !isWindows && !isPathResolved;
+  const needsLoginShell = isInSshSession && !isWindows;
   const shell = needsLoginShell
     ? new LoginShellEnvironment(processes, fileSystem, clock, {
         command: env.SHELL ?? '/bin/sh',
@@ -49,6 +49,7 @@ export function createProductionServer(env: Record<string, string | undefined>, 
         directory: process.cwd(),
         inheritedPath,
         savedPathsFile: paths.loginPathsFile,
+        isPathResolved,
       })
     : new InheritedShellEnvironment(inheritedPath);
   const ssh = new OpenSsh(processes);
