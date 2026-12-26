@@ -11,3 +11,5 @@ if (!notes) {
   process.exit(1);
 }
 console.log(notes);
+
+export {};
