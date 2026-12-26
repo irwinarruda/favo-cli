@@ -5,6 +5,9 @@ import { MaximumLineBytes, readLines, readTail } from '@/shared/rpc/read-lines';
 
 const MissingCommandCode = 127;
 const FailedConnectionCode = 1;
+const KillGraceMs = 2_000;
+const LeftoverSilenceMs = 1_000;
+const LeftoverLimitMs = 5_000;
 const MaximumStderrBytes = 64 * 1024;
 
 export class BunProcessRunner extends ProcessRunner {
@@ -28,14 +31,7 @@ export class BunProcessRunner extends ProcessRunner {
         stderr: 'pipe',
       });
       this.trackOpen(child);
-      const timer = request.timeoutMs ? setTimeout(() => child.kill(), request.timeoutMs) : undefined;
-      const [stdout, stderr, code] = await Promise.all([
-        readTail(child.stdout, MaximumLineBytes),
-        readTail(child.stderr, MaximumStderrBytes),
-        child.exited,
-      ]);
-      clearTimeout(timer);
-      return { code, stdout, stderr };
+      return await resultOf(child, request.timeoutMs);
     } catch (error) {
       return { code: MissingCommandCode, stdout: '', stderr: error instanceof Error ? error.message : String(error) };
     }
@@ -118,6 +114,34 @@ export class BunProcessRunner extends ProcessRunner {
   private environmentOf(request: ProcessRequest) {
     const { baseEnv, isCaseInsensitive } = this;
     return mergeEnvironment({ base: baseEnv, overrides: request.env, isCaseInsensitive });
+  }
+}
+
+async function resultOf(child: Bun.Subprocess<Bun.SpawnOptions.Writable, 'pipe', 'pipe'>, timeoutMs?: number) {
+  const timers: Timer[] = [];
+  try {
+    if (timeoutMs) {
+      timers.push(setTimeout(() => child.kill(), timeoutMs));
+      timers.push(setTimeout(() => child.kill('SIGKILL'), timeoutMs + KillGraceMs));
+    }
+    const cut = new AbortController();
+    let silence: Timer | undefined;
+    const options = { signal: cut.signal, onRead: () => silence?.refresh() };
+    const [stdout, stderr, code] = await Promise.all([
+      readTail(child.stdout, MaximumLineBytes, options),
+      readTail(child.stderr, MaximumStderrBytes, options),
+      child.exited.then((exitCode) => {
+        silence = setTimeout(() => cut.abort(), LeftoverSilenceMs);
+        timers.push(
+          silence,
+          setTimeout(() => cut.abort(), LeftoverLimitMs)
+        );
+        return exitCode;
+      }),
+    ]);
+    return { code, stdout, stderr };
+  } finally {
+    for (const timer of timers) clearTimeout(timer);
   }
 }
 
