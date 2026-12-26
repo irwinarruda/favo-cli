@@ -5,6 +5,7 @@ import {
   chartCaptionsOf,
   NoTokensMessage,
   NothingSelectedMessage,
+  oldPricesNoteOf,
   skippedNoteOf,
   tokenHeadlineOf,
   tokenTypeLinesOf,
@@ -46,6 +47,7 @@ export function TokenPage({ scrollRef, width }: UsagePageProps) {
   const typeLines = tokenTypeLinesOf(tokenTypesOf(report), room);
   const skippedNote = skippedNoteOf(skippedRecords);
   const unpricedNote = isCost ? unpricedNoteOf(report) : undefined;
+  const oldPricesNote = oldPricesNoteOf(report);
   const isCounting = isReading && !hasReadings;
   const columns = barColumnsOf(report, MaximumNameWidth);
   const unanswered = report.machines.filter((machine) => machine.note !== undefined);
@@ -75,6 +77,7 @@ export function TokenPage({ scrollRef, width }: UsagePageProps) {
           <span fg={colors.text}>{facts.map((fact) => `${FactGap}${fact}`).join('')}</span>
         </text>
         {isCost && <text fg={colors.muted}>{NotABillMessage}</text>}
+        {oldPricesNote !== undefined && <text fg={colors.muted}>{oldPricesNote}</text>}
       </box>
       {chart !== undefined && (
         <box flexDirection="column" flexShrink={0} paddingLeft={4} marginBottom={1}>

@@ -88,6 +88,7 @@ export type TokenReport = {
   since: string;
   until: string;
   hasPrices: boolean;
+  pricesFetchedAt?: string;
   total: TokenSums;
   providers: TokenGroup[];
   accounts: TokenGroup[];
@@ -156,6 +157,7 @@ export function tokenReportOf(input: TokenReportInput): TokenReport {
     since,
     until,
     hasPrices: prices.fetchedAt !== undefined,
+    pricesFetchedAt: prices.fetchedAt,
     total,
     providers: ranked(groups.providers, metric).toSorted(
       (left, right) =>

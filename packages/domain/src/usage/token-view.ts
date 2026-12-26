@@ -1,5 +1,5 @@
 import { formatDollars, formatPercent, formatTokens } from '#domain/usage/token-format';
-import { NoPriceTableMessage } from '#domain/usage/token-prices';
+import { NoPriceTableMessage, PricesFreshForMs } from '#domain/usage/token-prices';
 import {
   cachedPercentOf,
   type TokenChart,
@@ -154,6 +154,13 @@ export function chartCaptionsOf(input: { chart: TokenChart; barsWidth: number; m
 export function unpricedNoteOf({ total }: TokenReport) {
   if (total.unpricedTokens === 0) return undefined;
   return `${formatTokens(total.unpricedTokens)} tokens have no list price, and are left out of every dollar.`;
+}
+
+export function oldPricesNoteOf({ pricesFetchedAt, now }: TokenReport) {
+  if (pricesFetchedAt === undefined) return undefined;
+  const days = Math.floor((now - Date.parse(pricesFetchedAt)) / PricesFreshForMs);
+  if (days < 1) return undefined;
+  return `Prices are ${days} ${days === 1 ? 'day' : 'days'} old, so newer models and price changes may be missing.`;
 }
 
 export function skippedNoteOf(skippedRecords: number) {

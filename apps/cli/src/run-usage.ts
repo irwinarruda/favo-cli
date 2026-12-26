@@ -13,7 +13,7 @@ import { ProviderOrder, Providers } from '@favo/domain/providers/provider';
 import { assertDomain, DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { LimitBarPart, limitHeadlineOf, limitRowOf } from '@favo/domain/usage/limit-bar';
 import { collectLimitPools, type LimitPool, type LimitPoolColumn } from '@favo/domain/usage/limit-pool';
-import { NotABillMessage, priceLookupModelsOf } from '@favo/domain/usage/token-prices';
+import { hasNewUnpricedModel, NotABillMessage, priceLookupModelsOf } from '@favo/domain/usage/token-prices';
 import {
   DefaultTokenDays,
   TokenChartRows,
@@ -32,6 +32,7 @@ import {
   chartCaptionsOf,
   lastReadOf,
   NoTokensMessage,
+  oldPricesNoteOf,
   skippedNoteOf,
   type TokenColumns,
   tokenBarOf,
@@ -172,7 +173,9 @@ async function printTokens(context: CommandContext, command: Command, machines: 
     providers: hiddenFor([...ProviderOrder], command.providers ?? []),
   };
   const models = priceLookupModelsOf(rows);
-  const prices = await client.call(readTokenPrices, { models, isFresh: false });
+  const stored = await client.call(readTokenPrices, { models, isFresh: false });
+  const needsNewPrices = stored.isDue === true && hasNewUnpricedModel(rows, stored);
+  const prices = needsNewPrices ? await client.call(readTokenPrices, { models, isFresh: true }) : stored;
   if (prices.isDue) await client.call(refreshTokenPrices, {});
   const window: TokenWindow = command.isAllTime
     ? { unit: TokenWindowUnit.all, length: 0 }
@@ -229,6 +232,8 @@ function printTokenReport({ print, paint }: CommandContext, report: TokenReport,
   const { lead, facts } = tokenHeadlineOf(report);
   print(`  ${paint.accent(lead)}${facts.map((fact) => `${FactGap}${fact}`).join('')}`);
   if (isCost) print(paint.dim(`  ${NotABillMessage}`));
+  const oldPrices = oldPricesNoteOf(report);
+  if (oldPrices) print(paint.dim(`  ${oldPrices}`));
   print('');
   if (report.total.tokens === 0) {
     print(`  ${NoTokensMessage}`);
