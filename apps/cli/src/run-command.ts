@@ -163,22 +163,13 @@ export async function runCommand(parsed: Command, context: CommandContext) {
       return 0;
     case CommandKind.machineList: {
       const machines = await client.call(listMachines, {});
-      const statuses = await Promise.all(machines.map(({ id }) => client.call(getMachineStatus, { id })));
-      if (isJson)
-        print(
-          JSON.stringify(
-            machines.map((machine, index) => ({ ...machine, ...statuses[index] })),
-            undefined,
-            2
-          )
-        );
-      else {
-        machines.forEach((machine, index) => {
-          print(
-            `${machine.name.padEnd(20)} ${(machine.target ?? 'this machine').padEnd(28)} ${stateOf(statuses[index]!)}`
-          );
-        });
-      }
+      const reads = machines.map(async (machine) => ({
+        ...machine,
+        ...(await client.call(getMachineStatus, { id: machine.id })),
+      }));
+      await printInMachineOrder(context, isJson, reads, (machine) => {
+        print(`${machine.name.padEnd(20)} ${(machine.target ?? 'this machine').padEnd(28)} ${stateOf(machine)}`);
+      });
       return 0;
     }
     case CommandKind.machineDiscover: {
@@ -364,18 +355,12 @@ async function runTheme(context: CommandContext, command: Command) {
 async function printFleet(context: CommandContext, isJson: boolean) {
   const { client, print, paint } = context;
   const machines = await client.call(listMachines, {});
-  const report = await Promise.all(
-    machines.map(async (machine) => {
-      const status = await client.call(getMachineStatus, { id: machine.id });
-      if (status.state !== MachineState.online) return { machine, status, accounts: [] };
-      return { machine, status, ...(await accountsWithLogins(client, machine)) };
-    })
-  );
-  if (isJson) {
-    print(JSON.stringify(report, undefined, 2));
-    return;
-  }
-  for (const { machine, status, accounts, problem } of report) {
+  const reads = machines.map(async (machine) => {
+    const status = await client.call(getMachineStatus, { id: machine.id });
+    if (status.state !== MachineState.online) return { machine, status, accounts: [] };
+    return { machine, status, ...(await accountsWithLogins(client, machine)) };
+  });
+  await printInMachineOrder(context, isJson, reads, ({ machine, status, accounts, problem }) => {
     const where = machine.isLocal ? 'this machine' : machine.target;
     const facts = [where, stateOf(status), status.directory].filter(Boolean).join(' · ');
     print(`${paint.bold(machine.name)} ${paint.dim(facts)}`);
@@ -390,7 +375,22 @@ async function printFleet(context: CommandContext, isJson: boolean) {
         print(`    ${mark} ${label} ${detail || paint.dim(loginLabel(seat.status.login))}`);
       }
     }
+  });
+}
+
+async function printInMachineOrder<Read>(
+  { print }: CommandContext,
+  isJson: boolean,
+  reads: Promise<Read>[],
+  printRead: (read: Read) => void
+) {
+  const everyRead = Promise.all(reads);
+  if (isJson) {
+    print(JSON.stringify(await everyRead, undefined, 2));
+    return;
   }
+  everyRead.catch(() => undefined);
+  for (const read of reads) printRead(await read);
 }
 
 async function accountsWithLogins(client: RpcClient, machine: Machine) {
