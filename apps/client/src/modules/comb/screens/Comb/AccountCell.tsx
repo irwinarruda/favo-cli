@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { Account } from '@/modules/comb/app/entities/Account';
 import { SeatRow } from '@/modules/comb/screens/Comb/SeatRow';
 import { useApp } from '@/shared/stores/app';
@@ -5,7 +6,7 @@ import { Hex } from '@/shared/theme/glyphs';
 
 const CellWidth = 38;
 
-export function AccountCell({ account }: { account: Account }) {
+export const AccountCell = memo(function AccountCell({ account }: { account: Account }) {
   const colors = useApp((state) => state.colors);
   const isAccountSelected = useApp((state) => state.selectedRow?.key === account.emptyRowKey);
   const canHideProviders = useApp((state) => !state.machinesWithoutHiddenProviders.includes(account.machineId));
@@ -64,4 +65,4 @@ export function AccountCell({ account }: { account: Account }) {
       )}
     </box>
   );
-}
+});

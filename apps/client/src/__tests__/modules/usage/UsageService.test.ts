@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { mockDb } from '@/__tests__/db';
+import { accountOf, mockDb } from '@/__tests__/db';
 import { getApp } from '@/__tests__/utils/getApp';
+import { MachinePresence } from '@/modules/comb/app/enums/MachinePresence';
 
 async function openApp(prepare?: () => void) {
   const app = await getApp({ isLoaded: false });
@@ -78,6 +79,46 @@ describe('the tab and the period', () => {
     await app.state.refreshUsage();
     expect(mockDb.limitReads).toEqual([]);
     expect(mockDb.tokenReads.toSorted()).toEqual(['devbox:fresh', 'local:fresh']);
+  });
+});
+
+describe('the cells behind the report and the filter', () => {
+  const answer = { login: 'signedIn', identity: 'late@work.dev', problems: 0 } as const;
+
+  test('leave both alone when a seat answers or is hidden', async () => {
+    const app = await openApp();
+    const { tokenReport, usageFilterChoices } = app.state;
+    const [personal, work] = app.state.accounts;
+    mockDb.seatStatuses['seat:local/work/codex'] = answer;
+    await app.state.refreshSeat(work!.seats[1]!);
+    app.state.updateAccount(personal!.key, (account) => account.withHiddenProviders(['claude']));
+    expect(app.state.accounts[1]?.seats[1]?.headline).toBe('late@work.dev');
+    expect(app.state.tokenReport).toBe(tokenReport);
+    expect(app.state.usageFilterChoices).toBe(usageFilterChoices);
+  });
+  test('rename an account in both when only its shown name changes', async () => {
+    const app = await openApp();
+    mockDb.accounts.local![1] = { ...mockDb.accounts.local![1]!, displayName: 'side' };
+    await app.state.refreshMachine('local');
+    expect(app.state.tokenReport.accounts.map(({ name }) => name)).toEqual(['personal', 'side']);
+    expect(app.state.usageFilterChoices.accounts.map(({ name }) => name)).toEqual(['personal', 'side']);
+  });
+  test('offer a provider once it is installed, and drop it once it is gone', async () => {
+    const app = await openApp();
+    const offered = () => app.state.usageFilterChoices.providers.map(({ id }) => id);
+    mockDb.accounts.devbox = [accountOf('/home/bee', 'personal', { antigravity: { isInstalled: false } })];
+    await app.state.refreshMachine('devbox');
+    expect(offered()).not.toContain('antigravity');
+    mockDb.accounts.devbox = [accountOf('/home/bee', 'personal')];
+    await app.state.refreshMachine('devbox');
+    expect(offered()).toContain('antigravity');
+  });
+  test('say so in both when a machine goes offline', async () => {
+    const app = await openApp();
+    app.state.setMachinePresence('devbox', MachinePresence.offline);
+    const devbox = app.state.tokenReport.machines.find(({ name }) => name === 'devbox');
+    expect(devbox?.note).toContain('offline');
+    expect(app.state.usageFilterChoices.machines.find(({ id }) => id === 'devbox')?.note).toBe('offline');
   });
 });
 
