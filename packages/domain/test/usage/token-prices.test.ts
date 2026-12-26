@@ -3,14 +3,11 @@ import { ProviderId } from '#domain/providers/provider';
 import {
   cacheSavingsOf,
   findTokenRate,
-  hasNewUnpricedModel,
   parsePriceTable,
   priceLookupModelsOf,
   ratesFor,
-  type TokenPrices,
   typeCostsOf,
 } from '#domain/usage/token-prices';
-import { NoUsageFilter } from '#domain/usage/usage-view';
 
 const Table = {
   sample_spec: { input_cost_per_token: 'not a model' },
@@ -91,46 +88,6 @@ describe('the price table', () => {
   it('is empty for anything that is not a table', () => {
     expect(parsePriceTable(undefined)).toEqual({});
     expect(parsePriceTable('<html>')).toEqual({});
-  });
-});
-
-describe('a model the stored prices lack', () => {
-  const FetchedAt = '2026-11-12T09:30:00.000Z';
-  const rates = parsePriceTable(Table);
-  const rowOf = (model: string, hour: string, provider: ProviderId = ProviderId.claude) => ({
-    hour: `2026-11-${hour}:00:00.000Z`,
-    account: 'work',
-    provider,
-    model,
-    input: 1,
-    cacheRead: 0,
-    cacheWrite: 0,
-    output: 1,
-    sessions: 1,
-  });
-  const prices: TokenPrices = { source: 'litellm', fetchedAt: FetchedAt, rates };
-  const isNewIn = (...rows: ReturnType<typeof rowOf>[]) => hasNewUnpricedModel(rows, prices, NoUsageFilter);
-
-  it('counts as new when it was first used after they were fetched', () => {
-    expect(isNewIn(rowOf('claude-new-1', '12T14'))).toBe(true);
-    expect(isNewIn(rowOf('claude-new-1', '12T09'))).toBe(true);
-  });
-  it('is not new when it was already in use then, or when it has a price', () => {
-    expect(isNewIn(rowOf('local-model', '10T09'), rowOf('local-model', '12T14'))).toBe(false);
-    expect(isNewIn(rowOf('claude-test-1', '12T14'))).toBe(false);
-    expect(isNewIn(rowOf('gpt-test-1-high', '12T14', ProviderId.antigravity))).toBe(false);
-  });
-  it('cannot be told with no table at all', () => {
-    const noTable: TokenPrices = { source: 'litellm', rates: {} };
-    expect(hasNewUnpricedModel([rowOf('claude-new-1', '12T14')], noTable, NoUsageFilter)).toBe(false);
-  });
-  it('does not count when a filter hides it, but a hidden row still shows it was in use', () => {
-    const hidden = { ...NoUsageFilter, accounts: ['work'] };
-    const isNewHiding = (...rows: ReturnType<typeof rowOf>[]) => hasNewUnpricedModel(rows, prices, hidden);
-    const shown = { ...rowOf('claude-new-1', '12T14'), account: 'home' };
-    expect(isNewHiding(rowOf('claude-new-1', '12T14'))).toBe(false);
-    expect(isNewHiding(shown)).toBe(true);
-    expect(isNewHiding(rowOf('claude-new-1', '10T09'), shown)).toBe(false);
   });
 });
 

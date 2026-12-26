@@ -8,7 +8,7 @@ import {
   type TokenRate,
   typeCostsOf,
 } from '#domain/usage/token-prices';
-import { processedTokensOf, type TokenCounts, type TokenUsageRow } from '#domain/usage/token-usage';
+import { hourOf, processedTokensOf, type TokenCounts, type TokenUsageRow } from '#domain/usage/token-usage';
 import { type UsageFilter, UsagePeriod } from '#domain/usage/usage-view';
 
 const HourMs = 3_600_000;
@@ -220,6 +220,13 @@ export function tokenChartOf(input: {
     return levels.map((level) => (level < floor ? ' ' : ChartLevels[Math.min(level - floor, steps - 1)])).join('');
   });
   return { unit, lines, start: buckets[0]!.label, end: buckets.at(-1)!.label, busiest };
+}
+
+export function hasNewUnpricedModel(rows: TokenUsageRow[], { pricesFetchedAt, models }: TokenReport) {
+  if (pricesFetchedAt === undefined) return false;
+  const fetchedHour = hourOf(Date.parse(pricesFetchedAt));
+  const known = new Set(rows.filter(({ hour }) => hour < fetchedHour).map(({ model }) => model));
+  return models.some(({ id, unpricedTokens }) => unpricedTokens > 0 && !known.has(id));
 }
 
 export function metricValueOf(sums: TokenSums, metric: TokenMetric) {

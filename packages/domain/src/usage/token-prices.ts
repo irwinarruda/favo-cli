@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { ProviderId } from '#domain/providers/provider';
 import { ownValue } from '#domain/shared/own-value';
-import { hourOf, type TokenCounts, type TokenUsageRow } from '#domain/usage/token-usage';
-import type { UsageFilter } from '#domain/usage/usage-view';
+import type { TokenCounts } from '#domain/usage/token-usage';
 
 export const PriceSourceName = 'litellm';
 export const PriceSourceUrl =
@@ -102,17 +101,6 @@ export function ratesFor(rates: TokenRates, models: string[]): TokenRates {
     return rate ? [[priceKeyOf(model), rate] as const] : [];
   });
   return Object.fromEntries(found);
-}
-
-export function hasNewUnpricedModel(rows: TokenUsageRow[], { fetchedAt, rates }: TokenPrices, filter: UsageFilter) {
-  if (fetchedAt === undefined) return false;
-  const fetchedHour = hourOf(Date.parse(fetchedAt));
-  const unpriced = rows.filter(({ provider, model }) => !findTokenRate(rates, model, provider));
-  const known = new Set(unpriced.filter(({ hour }) => hour < fetchedHour).map(({ model }) => model));
-  return unpriced.some(
-    ({ account, provider, model }) =>
-      !known.has(model) && !filter.accounts.includes(account) && !filter.providers.includes(provider)
-  );
 }
 
 export function typeCostsOf(counts: TokenCounts, rate: TokenRate): TokenCounts {

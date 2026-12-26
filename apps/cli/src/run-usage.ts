@@ -13,9 +13,10 @@ import { ProviderOrder, Providers } from '@favo/domain/providers/provider';
 import { assertDomain, DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { LimitBarPart, limitHeadlineOf, limitRowOf } from '@favo/domain/usage/limit-bar';
 import { collectLimitPools, type LimitPool, type LimitPoolColumn } from '@favo/domain/usage/limit-pool';
-import { hasNewUnpricedModel, NotABillMessage, priceLookupModelsOf } from '@favo/domain/usage/token-prices';
+import { NotABillMessage, priceLookupModelsOf } from '@favo/domain/usage/token-prices';
 import {
   DefaultTokenDays,
+  hasNewUnpricedModel,
   TokenChartRows,
   type TokenGroup,
   TokenMetric,
@@ -174,21 +175,26 @@ async function printTokens(context: CommandContext, command: Command, machines: 
   };
   const models = priceLookupModelsOf(rows);
   const stored = await client.call(readTokenPrices, { models, isFresh: false });
-  const needsNewPrices = stored.isDue === true && hasNewUnpricedModel(rows, stored, filter);
-  const prices = needsNewPrices ? await client.call(readTokenPrices, { models, isFresh: true }) : stored;
-  if (prices.isDue) await client.call(refreshTokenPrices, {});
   const window: TokenWindow = command.isAllTime
     ? { unit: TokenWindowUnit.all, length: 0 }
     : { unit: TokenWindowUnit.days, length: command.days ?? DefaultTokenDays };
   const input = {
     machines: readings.map((reading) => ({ ...tokenMachineOf(reading, now), rows: reading.usage.rows })),
-    prices,
+    prices: stored,
     filter,
     window,
     now,
     timeZone,
+    metric,
+    accountNames: names,
   };
-  const report = tokenReportOf({ ...input, metric, accountNames: names });
+  let report = tokenReportOf(input);
+  if (stored.isDue && hasNewUnpricedModel(rows, report)) {
+    input.prices = await client.call(readTokenPrices, { models, isFresh: true });
+    report = tokenReportOf(input);
+  }
+  const { prices } = input;
+  if (prices.isDue) await client.call(refreshTokenPrices, {});
   const exitCode = readings.every(({ problem }) => problem !== undefined) ? 1 : 0;
   if (command.isJson) {
     const document = {

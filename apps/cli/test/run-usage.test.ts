@@ -370,6 +370,20 @@ describe('favo usage --cost', () => {
     expect(mac.priceSource.fetches).toBe(1);
     expect(mac.processes.calls).toEqual([{ command: 'favo', args: ['refresh-prices'] }]);
   });
+  it('does not wait for a new model used before the period it shows', async () => {
+    const mac = withLogs();
+    mac.clock.instant = Noon;
+    await mac.run('usage', '--cost');
+    mac.clock.instant = new Date(Noon.getTime() + 49 * HourMs);
+    setSystemTime(mac.clock.instant);
+    mac.tokenLogs.write(`${Home}/.claude/projects/hive/new.jsonl`, [
+      claudeLine('new', 25, 'claude-test-9'),
+      claudeLine('today', 1),
+    ]);
+    await mac.run('usage', '--cost', '--days', '1');
+    expect(mac.priceSource.fetches).toBe(1);
+    expect(mac.processes.calls).toEqual([{ command: 'favo', args: ['refresh-prices'] }]);
+  });
   it('does not wait again for a model that never had a price', async () => {
     const mac = withLogs();
     mac.clock.instant = Noon;
