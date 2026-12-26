@@ -10,7 +10,7 @@ export class ReplyingSsh extends Ssh {
   killed = 0;
   stopSharingCode = 0;
   readonly stoppedSharing: string[] = [];
-  private finish: (exit: Exit) => void = () => {};
+  private readonly finishers: ((exit: Exit) => void)[] = [];
 
   constructor(private readonly reply: Reply) {
     super();
@@ -30,15 +30,15 @@ export class ReplyingSsh extends Ssh {
     return { code: 0, stdout: '', stderr: '' };
   }
 
-  exit(exit: Exit) {
-    this.finish(exit);
+  exit(exit: Exit, session = this.opened) {
+    this.finishers[session - 1]?.(exit);
   }
 
   open() {
     this.opened++;
     const listeners: ((line: string) => void)[] = [];
     const exited = new Promise<Exit>((resolve) => {
-      this.finish = resolve;
+      this.finishers.push(resolve);
     });
     return {
       write: (line: string) => {

@@ -143,8 +143,10 @@ describe('a connection that went quiet', () => {
     const { backends, ssh, link } = await droppedAfterOneReply();
     link.isDropped = true;
     await backends.request(unixBox, create);
-    ssh.exit({ code: 255, stderr: '' });
-    expect({ ended: ssh.ended, killed: ssh.killed }).toEqual({ ended: 1, killed: 0 });
+    ssh.exit({ code: 255, stderr: '' }, 1);
+    await Bun.sleep(0);
+    await backends.request(unixBox, create);
+    expect({ opened: ssh.opened, ended: ssh.ended, killed: ssh.killed }).toEqual({ opened: 2, ended: 1, killed: 0 });
   });
   it('is killed when ssh was not sharing it, because nothing else runs on it', async () => {
     const { backends, ssh, link } = await droppedAfterOneReply();
