@@ -5,6 +5,7 @@
 ### Changed
 
 - Updating favo on your other machines is much faster when your upload is slow: macOS and Linux machines away from your network now download the release from GitHub themselves, checked against the hash your computer read, and `favo update` updates every machine at the same time. A machine on your own network still gets one shared download copied over ssh, and so does a machine that cannot download, a Windows machine and a favo you built yourself. Copies that leave your network are now compressed.
+- `favo list` and `favo machine list` show each machine as soon as it and the ones above it have answered, so a machine that is asleep or switched off no longer keeps the screen empty. The order stays the same, and `--json` still prints once at the end.
 - For a machine where the connection attempt itself timed out, `favo list --json` and `favo machine list --json` now also say `"hasConnectTimedOut": true`.
 
 ### Fixed

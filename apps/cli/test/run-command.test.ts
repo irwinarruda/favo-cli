@@ -454,6 +454,70 @@ describe('commands', () => {
   });
 });
 
+describe.each([[['list']], [['machine', 'list']]])('favo %j with a machine that takes long to answer', (argv) => {
+  async function fleet(...names: string[]) {
+    const mac = harness();
+    const gates = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
+    for (const name of names) {
+      const { router } = createTestServer({ hostname: name });
+      const gate = Promise.withResolvers<void>();
+      await mac.client.call(addMachine, { target: `bee@${name}` });
+      mac.remotes.connect(name, {
+        async send(request) {
+          await gate.promise;
+          return router.send(request);
+        },
+      });
+      gates.set(name, gate);
+    }
+    const shown = () => mac.lines.flatMap((line) => line.match(/^(macbook|devbox|attic)(?= )/)?.[0] ?? []);
+    return { ...mac, shown, gateOf: (name: string) => gates.get(name)! };
+  }
+
+  it('shows the machines before it while it is still silent', async () => {
+    const { run, shown, gateOf } = await fleet('devbox', 'attic');
+    const running = run(...argv);
+    await Bun.sleep(5);
+    expect(shown()).toEqual(['macbook']);
+    gateOf('devbox').resolve();
+    await Bun.sleep(5);
+    expect(shown()).toEqual(['macbook', 'devbox']);
+    gateOf('attic').resolve();
+    expect(await running).toBe(0);
+    expect(shown()).toEqual(['macbook', 'devbox', 'attic']);
+  });
+  it('keeps the order of the machines when a later one answers first', async () => {
+    const { run, shown, gateOf } = await fleet('devbox', 'attic');
+    const running = run(...argv);
+    gateOf('attic').resolve();
+    await Bun.sleep(5);
+    expect(shown()).toEqual(['macbook']);
+    gateOf('devbox').resolve();
+    await running;
+    expect(shown()).toEqual(['macbook', 'devbox', 'attic']);
+  });
+  it('prints machine readable output once, when every machine has answered', async () => {
+    const { run, lines, gateOf } = await fleet('devbox');
+    const running = run(...argv, '--json');
+    await Bun.sleep(5);
+    expect(lines).toEqual([]);
+    gateOf('devbox').resolve();
+    await running;
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0]!)).toHaveLength(2);
+  });
+  it('holds an unexpected failure of a later machine until its turn', async () => {
+    const { run, shown, gateOf } = await fleet('devbox', 'attic');
+    const running = run(...argv);
+    gateOf('attic').reject(new Error('a bug in favo'));
+    await Bun.sleep(5);
+    expect(shown()).toEqual(['macbook']);
+    gateOf('devbox').resolve();
+    await expect(running).rejects.toThrow();
+    expect(shown()).toEqual(['macbook', 'devbox']);
+  });
+});
+
 describe('threads', () => {
   const WorkEnv = {
     FAVO_ACCOUNT: 'work',
