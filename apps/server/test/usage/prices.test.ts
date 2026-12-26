@@ -192,6 +192,20 @@ describe('refreshing the price table apart', () => {
     expect(await server.client.call(refreshTokenPrices, {})).toEqual({});
     expect(server.processes.calls).toEqual([]);
   });
+  it('waits ten minutes after a failed fetch even when the try cannot be saved', async () => {
+    const server = await serverWithOldTable();
+    wait(server, 7 * Day);
+    server.priceSource.table = undefined;
+    server.fileSystem.replaceText = async () => {
+      throw new DomainError(DomainErrorCode.invalidConfig, 'the disk is full');
+    };
+    await readPrices(server);
+    expect((await readPrices(server)).isDue).toBe(false);
+    expect(server.priceSource.fetches).toBe(2);
+    wait(server, 11 * Minute);
+    await readPrices(server);
+    expect(server.priceSource.fetches).toBe(3);
+  });
 });
 
 describe('fetching the table', () => {

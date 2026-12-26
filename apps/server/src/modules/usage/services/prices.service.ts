@@ -33,13 +33,13 @@ export class PricesService {
     const stored = await this.tables.read();
     const age = stored ? this.millisecondsSince(stored.fetchedAt) : Number.POSITIVE_INFINITY;
     const isDue = age >= PricesFreshForMs && !(await this.hasJustTried(stored));
-    const mustWait = isFresh || (isDue && age >= PricesUsableForMs);
-    const table = mustWait ? ((await this.fetch()) ?? stored) : stored;
+    const isFetchNeeded = isFresh || (isDue && age >= PricesUsableForMs);
+    const table = isFetchNeeded ? ((await this.fetch()) ?? stored) : stored;
     if (!table) return NoTokenPrices;
     return {
       source: PriceSourceName,
       fetchedAt: table.fetchedAt,
-      isDue: isDue && !mustWait,
+      isDue: isDue && !isFetchNeeded,
       rates: ratesFor(table.rates, models),
     };
   }
@@ -78,7 +78,11 @@ export class PricesService {
   }
 
   private async hasJustTried(stored?: PriceTable) {
-    const attempt = stored ? await this.tables.lastAttempt() : this.failedAt;
+    if (this.isRecent(this.failedAt)) return true;
+    return stored !== undefined && this.isRecent(await this.tables.lastAttempt());
+  }
+
+  private isRecent(attempt?: string) {
     if (attempt === undefined) return false;
     const elapsed = this.millisecondsSince(attempt);
     return elapsed >= 0 && elapsed < PricesRetryAfterMs;
