@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `favo list` and `favo machine list` show each machine as soon as it and the ones above it have answered, so a machine that is asleep or switched off no longer keeps the screen empty. The order stays the same, and `--json` still prints once at the end.
+
 ### Fixed
 
 - A shell opened with `S` on another machine no longer garbles what you type, and `clear` works there, when your terminal is one that machine has never heard of, such as Ghostty or Kitty. favo now introduces it as `xterm-256color`, which every machine knows.
