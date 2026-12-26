@@ -26,6 +26,7 @@
 - With the hooks installed, Antigravity no longer waits for favo before every step of a turn, only before the first, so a turn with ten tool calls waits about a second less. `favo update` refreshes the hook you have; if you update favo another way, run `favo sync` once. Codex will not ask you to trust its hook again.
 - `favo resume` no longer picks a subagent's conversation over your own in Antigravity 1.5.22 or newer.
 - Keys answer right away while favo counts the tokens of a large OpenCode history. Each one took about a fifth of a second until the count ended.
+- `favo update` no longer says a Windows machine was updated when favo programs left open there kept the old version in place. It now says favo did not start there and exits with an error; close favo on that machine and run it again.
 
 ## [0.21.0] - 2026-12-25
 

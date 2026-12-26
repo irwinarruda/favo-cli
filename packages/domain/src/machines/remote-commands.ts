@@ -95,11 +95,10 @@ export function fetchCommandFor(release: { url: string; sha256: string }, staged
 
 function windowsActivation(stagedName: string) {
   const steps = [
+    `powershell -NoProfile -EncodedCommand ${encodePowerShell(AddToUserPath)}`,
     `(if exist ${WindowsBin}\\favo.exe.old del /q ${WindowsBin}\\favo.exe.old)`,
     `(if exist ${WindowsBin}\\favo.exe move /y ${WindowsBin}\\favo.exe ${WindowsBin}\\favo.exe.old >nul)`,
-    `move /y ${WindowsBin}\\${stagedName} ${WindowsBin}\\favo.exe >nul`,
-    `powershell -NoProfile -EncodedCommand ${encodePowerShell(AddToUserPath)}`,
-    `${WindowsBin}\\favo.exe --version`,
+    `move /y ${WindowsBin}\\${stagedName} ${WindowsBin}\\favo.exe >nul && ${WindowsBin}\\favo.exe --version`,
   ];
   return `cmd.exe /c "${steps.join(' & ')}"`;
 }

@@ -105,7 +105,15 @@ describe('installPlanFor', () => {
     }
   });
   it('goes on after a step that fails, so an older favo still open there does not stop the update', () => {
-    expect(installPlanFor('windows', '', 'winbox').activate).not.toContain('&&');
+    const [beforeSwap] = installPlanFor('windows', '', 'winbox').activate.split(
+      'move /y .favo\\bin\\favo.exe.new.winbox'
+    );
+    expect(beforeSwap).toEndWith(' & ');
+    expect(beforeSwap).not.toContain('&&');
+  });
+  it('asks for the version only after the swap worked, so the favo it could not replace never answers', () => {
+    const { activate } = installPlanFor('windows', '', 'winbox');
+    expect(activate).toEndWith('favo.exe.new.winbox .favo\\bin\\favo.exe >nul && .favo\\bin\\favo.exe --version"');
   });
   it('drops from a hand-written name what a shell would read', () => {
     const { stagedPath, activate } = installPlanFor('posix', 'Linux x86_64', 'My box; rm -rf $HOME/..');
@@ -136,7 +144,7 @@ describe('fetchCommandFor', () => {
   });
   it('gives up on a download that hangs or runs too long, and cleans up on termination signals', () => {
     expect(command).toContain('--connect-timeout');
-    expect(command).toContain('--max-time');
+    expect(command).toContain('--max-time 240 ');
     expect(command).toContain('--speed-time');
     expect(command).toContain('HUP INT TERM');
   });
