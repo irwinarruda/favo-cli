@@ -6,6 +6,7 @@
 
 - `favo list` and `favo machine list` show each machine as soon as it and the ones above it have answered, so a machine that is asleep or switched off no longer keeps the screen empty. The order stays the same, and `--json` still prints once at the end.
 - For a machine where the connection attempt itself timed out, `favo list --json` and `favo machine list --json` now also say `"hasConnectTimedOut": true`.
+- While provider CLIs update from the comb, favo uses less CPU in the background: it no longer starts each CLI every 2 seconds to ask for its version, and shows the version it is updating from until that update ends. The updates themselves take as long as before.
 
 ### Fixed
 

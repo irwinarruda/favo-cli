@@ -4,6 +4,7 @@ import { addMachine } from '@favo/contracts/rpc/machines/add-machine';
 import { listProviderVersions } from '@favo/contracts/rpc/updates/list-provider-versions';
 import { planFavoUpdate } from '@favo/contracts/rpc/updates/plan-favo-update';
 import { planUpdate } from '@favo/contracts/rpc/updates/plan-update';
+import { recordProviderUpdate } from '@favo/contracts/rpc/updates/record-provider-update';
 import { startProviderUpdates } from '@favo/contracts/rpc/updates/start-provider-updates';
 import { FavoVersion } from '@favo/contracts/version';
 import { decodeArguments } from '@favo/domain/terminal/terminal-plan';
@@ -197,6 +198,10 @@ describe('updating the provider CLIs in the background', () => {
     return server.processes.calls.filter((call) => call.command === command).map(({ args }) => args);
   }
 
+  function versionChecksOf(server: ReturnType<typeof createTestServer>) {
+    return server.processes.calls.filter(({ args }) => args.join(' ') === '--version').map(({ command }) => command);
+  }
+
   it('starts favo apart from itself, naming each provider CLI installed here', async () => {
     const server = serverWith(['claude', 'codex']);
     expect(await server.client.call(startProviderUpdates, {})).toEqual({
@@ -255,6 +260,65 @@ describe('updating the provider CLIs in the background', () => {
     expect(claude?.lastUpdate?.state).toBe('updating');
     server.processes.gone.add(FirstPid);
     expect(await server.client.call(listProviderVersions, {})).toEqual([]);
+  });
+  it('asks no provider CLI for its version while another favo updates it', async () => {
+    const server = serverWith(['claude', 'codex']);
+    server.processes.detach({ command: 'earlier', args: [] });
+    const before = await server.client.call(listProviderVersions, {});
+    await server.client.call(startProviderUpdates, { providers: ['claude'] });
+    const checked = versionChecksOf(server).length;
+    server.processes.reply('/usr/bin/claude --version', { stdout: '2.1.316 (Claude Code)\n' });
+    const [claude, codex] = await server.client.call(listProviderVersions, {});
+    expect(versionChecksOf(server).slice(checked)).toEqual(['/usr/bin/codex']);
+    expect(claude).toMatchObject({ version: '2.1.290', installedWith: before[0]!.installedWith });
+    expect(codex).toEqual(before[1]!);
+  });
+  it('asks again as soon as the update is over', async () => {
+    const server = serverWith(['claude']);
+    server.processes.detach({ command: 'earlier', args: [] });
+    await server.client.call(startProviderUpdates, {});
+    server.processes.reply('/usr/bin/claude --version', { stdout: '2.1.316 (Claude Code)\n' });
+    await server.client.call(recordProviderUpdate, { provider: 'claude' });
+    const [claude] = await server.client.call(listProviderVersions, {});
+    expect(claude?.version).toBe('2.1.316');
+    expect(claude?.lastUpdate).toBeUndefined();
+  });
+  it('asks again when the favo that ran the update is gone', async () => {
+    const server = serverWith(['claude']);
+    server.processes.detach({ command: 'earlier', args: [] });
+    await server.client.call(startProviderUpdates, {});
+    server.processes.reply('/usr/bin/claude --version', { stdout: '2.1.316 (Claude Code)\n' });
+    server.processes.gone.add(FirstPid + 1);
+    const [claude] = await server.client.call(listProviderVersions, {});
+    expect(claude).toMatchObject({ version: '2.1.316', lastUpdate: { state: 'stopped' } });
+  });
+  it('gives the favo that runs the update the version it ended on', async () => {
+    const server = serverWith(['claude']);
+    const outcome = { state: 'updating' as const, from: '2.1.290' };
+    await server.client.call(recordProviderUpdate, { provider: 'claude', outcome });
+    server.processes.reply('/usr/bin/claude --version', { stdout: '2.1.316 (Claude Code)\n' });
+    const [claude] = await server.client.call(listProviderVersions, { provider: 'claude' });
+    expect(claude).toMatchObject({ version: '2.1.316', lastUpdate: { state: 'updating' } });
+  });
+  it('gives it that version even when a second favo started updating the same provider CLI', async () => {
+    const server = serverWith(['claude']);
+    const outcome = { state: 'updating' as const, from: '2.1.290' };
+    await server.client.call(recordProviderUpdate, { provider: 'claude', outcome });
+    const record = `${server.paths.updates}/claude.json`;
+    const saved = JSON.parse((await server.fileSystem.readText(record)) ?? '');
+    await server.fileSystem.replaceText(record, JSON.stringify({ ...saved, pid: saved.pid + 1 }));
+    server.processes.reply('/usr/bin/claude --version', { stdout: '2.1.316 (Claude Code)\n' });
+    const [claude] = await server.client.call(listProviderVersions, { provider: 'claude' });
+    expect(claude?.version).toBe('2.1.316');
+  });
+  it('keeps showing a provider CLI whose version was unknown when its update started', async () => {
+    const server = serverWith(['claude']);
+    server.processes.detach({ command: 'earlier', args: [] });
+    server.processes.reply('/usr/bin/claude --version', { stdout: '' });
+    await server.client.call(startProviderUpdates, {});
+    const [claude] = await server.client.call(listProviderVersions, {});
+    expect(claude).toMatchObject({ provider: 'claude', lastUpdate: { state: 'updating' } });
+    expect(claude?.version).toBeUndefined();
   });
   it('starts nothing when no provider CLI is installed', async () => {
     const server = serverWith([]);
