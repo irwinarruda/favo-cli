@@ -7,6 +7,7 @@ import {
   busiestOf,
   chartCaptionsOf,
   lastReadOf,
+  oldPricesNoteOf,
   skippedNoteOf,
   tokenBarOf,
   tokenHeadlineOf,
@@ -166,6 +167,21 @@ describe('the lines under the bars', () => {
     expect(lastReadOf('2026-11-12T15:18:00.000Z', Now)).toBe(', last read 12m ago');
     expect(lastReadOf('2026-11-12T10:00:00.000Z', Now)).toBe(', last read 5h ago');
     expect(lastReadOf('2026-11-09T14:00:00.000Z', Now)).toBe(', last read 3d ago');
+  });
+});
+
+describe('old prices', () => {
+  const reportAt = (now: string) => ({ ...reportOf(TokenMetric.cost), now: Date.parse(now) });
+
+  it('say how old they are once they are a day old, and nothing before that', () => {
+    expect(oldPricesNoteOf(reportAt('2026-11-13T08:59:00.000Z'))).toBeUndefined();
+    expect(oldPricesNoteOf(reportAt('2026-11-13T09:00:00.000Z'))).toBe(
+      'Prices are 1 day old, so newer models and price changes may be missing.'
+    );
+    expect(oldPricesNoteOf(reportAt('2026-11-18T10:00:00.000Z'))).toStartWith('Prices are 6 days old');
+  });
+  it('say nothing when there are no prices', () => {
+    expect(oldPricesNoteOf(reportOf(TokenMetric.cost, [Row], {}))).toBeUndefined();
   });
 });
 

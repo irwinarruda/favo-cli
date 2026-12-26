@@ -231,6 +231,15 @@ describe('the Tokens page', () => {
     expect(colorOf('2 records could not be read')).toBe(colorOf('offline'));
     expect(colorOf('2 records could not be read')).not.toBe(colorOf('1.1B tokens'));
   });
+  test('says how old the prices are when no newer ones arrived', async () => {
+    const { captureCharFrame, press, waitForFrame } = await openTokens(Narrow, () => {
+      mockDb.tokenPrices.fetchedAt = '2026-11-09T12:00:00.000Z';
+    });
+    const note = 'Prices are 3 days old, so newer models and price changes may be missing.';
+    expect(captureCharFrame()).toContain(note);
+    await press('c');
+    await waitForFrame((frame) => frame.includes('not your subscription bill') && frame.includes(note));
+  });
   test('works without prices, with no cost column', async () => {
     const { captureCharFrame } = await openTokens(Tall, () => {
       mockDb.tokenPrices = { source: 'litellm', rates: {} };

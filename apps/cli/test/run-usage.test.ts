@@ -332,6 +332,69 @@ describe('favo usage --cost', () => {
     expect(mac.priceSource.fetches).toBe(1);
     expect(mac.processes.calls).toEqual([{ command: 'favo', args: ['refresh-prices'] }]);
   });
+  it('says how old the prices are on both pages once they are a day old', async () => {
+    const mac = withLogs();
+    mac.clock.instant = Noon;
+    await mac.run('usage', '--cost');
+    expect(mac.output()).not.toContain('Prices are');
+    mac.clock.instant = new Date(Noon.getTime() + 49 * HourMs);
+    setSystemTime(mac.clock.instant);
+    for (const page of ['--cost', '--tokens']) {
+      mac.lines.length = 0;
+      await mac.run('usage', page);
+      expect(mac.output()).toContain('Prices are 2 days old, so newer models and price changes may be missing.');
+    }
+  });
+  it('waits for new prices when a model came out after the ones it has', async () => {
+    const mac = withLogs();
+    mac.clock.instant = Noon;
+    await mac.run('usage', '--cost');
+    mac.clock.instant = new Date(Noon.getTime() + 25 * HourMs);
+    setSystemTime(mac.clock.instant);
+    mac.tokenLogs.write(`${Home}/.claude/projects/hive/new.jsonl`, [claudeLine('new', 1, 'claude-test-9')]);
+    mac.priceSource.table = { ...Table, 'claude-test-9': Table['claude-test-1'] };
+    mac.lines.length = 0;
+    await mac.run('usage', '--cost');
+    expect(mac.output()).toContain('$99.00 at API prices');
+    expect(mac.output()).not.toContain('unpriced');
+    expect(mac.processes.calls).toEqual([]);
+  });
+  it('does not wait for a new model that a filter leaves out', async () => {
+    const mac = withLogs();
+    mac.clock.instant = Noon;
+    await mac.run('usage', '--cost');
+    mac.clock.instant = new Date(Noon.getTime() + 25 * HourMs);
+    setSystemTime(mac.clock.instant);
+    mac.tokenLogs.write(`${Home}/.claude/projects/hive/new.jsonl`, [claudeLine('new', 1, 'claude-test-9')]);
+    await mac.run('usage', '--cost', '--provider', 'codex');
+    expect(mac.priceSource.fetches).toBe(1);
+    expect(mac.processes.calls).toEqual([{ command: 'favo', args: ['refresh-prices'] }]);
+  });
+  it('does not wait for a new model used before the period it shows', async () => {
+    const mac = withLogs();
+    mac.clock.instant = Noon;
+    await mac.run('usage', '--cost');
+    mac.clock.instant = new Date(Noon.getTime() + 49 * HourMs);
+    setSystemTime(mac.clock.instant);
+    mac.tokenLogs.write(`${Home}/.claude/projects/hive/new.jsonl`, [
+      claudeLine('new', 25, 'claude-test-9'),
+      claudeLine('today', 1),
+    ]);
+    await mac.run('usage', '--cost', '--days', '1');
+    expect(mac.priceSource.fetches).toBe(1);
+    expect(mac.processes.calls).toEqual([{ command: 'favo', args: ['refresh-prices'] }]);
+  });
+  it('does not wait again for a model that never had a price', async () => {
+    const mac = withLogs();
+    mac.clock.instant = Noon;
+    mac.tokenLogs.write(`${Home}/.claude/projects/hive/two.jsonl`, [claudeLine('two', 5, 'mystery-1')]);
+    await mac.run('usage', '--cost');
+    mac.clock.instant = new Date(Noon.getTime() + 25 * HourMs);
+    setSystemTime(mac.clock.instant);
+    await mac.run('usage', '--cost');
+    expect(mac.priceSource.fetches).toBe(1);
+    expect(mac.processes.calls).toEqual([{ command: 'favo', args: ['refresh-prices'] }]);
+  });
   it('never touches the prices for limits', async () => {
     const mac = withLogs();
     await mac.run('usage', '--cost');

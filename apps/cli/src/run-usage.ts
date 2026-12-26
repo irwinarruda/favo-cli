@@ -16,6 +16,7 @@ import { collectLimitPools, type LimitPool, type LimitPoolColumn } from '@favo/d
 import { NotABillMessage, priceLookupModelsOf } from '@favo/domain/usage/token-prices';
 import {
   DefaultTokenDays,
+  hasNewUnpricedModel,
   TokenChartRows,
   type TokenGroup,
   TokenMetric,
@@ -32,6 +33,7 @@ import {
   chartCaptionsOf,
   lastReadOf,
   NoTokensMessage,
+  oldPricesNoteOf,
   skippedNoteOf,
   type TokenColumns,
   tokenBarOf,
@@ -172,20 +174,27 @@ async function printTokens(context: CommandContext, command: Command, machines: 
     providers: hiddenFor([...ProviderOrder], command.providers ?? []),
   };
   const models = priceLookupModelsOf(rows);
-  const prices = await client.call(readTokenPrices, { models, isFresh: false });
-  if (prices.isDue) await client.call(refreshTokenPrices, {});
+  const stored = await client.call(readTokenPrices, { models, isFresh: false });
   const window: TokenWindow = command.isAllTime
     ? { unit: TokenWindowUnit.all, length: 0 }
     : { unit: TokenWindowUnit.days, length: command.days ?? DefaultTokenDays };
   const input = {
     machines: readings.map((reading) => ({ ...tokenMachineOf(reading, now), rows: reading.usage.rows })),
-    prices,
+    prices: stored,
     filter,
     window,
     now,
     timeZone,
+    metric,
+    accountNames: names,
   };
-  const report = tokenReportOf({ ...input, metric, accountNames: names });
+  let report = tokenReportOf(input);
+  if (stored.isDue && hasNewUnpricedModel(rows, report)) {
+    input.prices = await client.call(readTokenPrices, { models, isFresh: true });
+    report = tokenReportOf(input);
+  }
+  const { prices } = input;
+  if (prices.isDue) await client.call(refreshTokenPrices, {});
   const exitCode = readings.every(({ problem }) => problem !== undefined) ? 1 : 0;
   if (command.isJson) {
     const document = {
@@ -229,6 +238,8 @@ function printTokenReport({ print, paint }: CommandContext, report: TokenReport,
   const { lead, facts } = tokenHeadlineOf(report);
   print(`  ${paint.accent(lead)}${facts.map((fact) => `${FactGap}${fact}`).join('')}`);
   if (isCost) print(paint.dim(`  ${NotABillMessage}`));
+  const oldPrices = oldPricesNoteOf(report);
+  if (oldPrices) print(paint.dim(`  ${oldPrices}`));
   print('');
   if (report.total.tokens === 0) {
     print(`  ${NoTokensMessage}`);

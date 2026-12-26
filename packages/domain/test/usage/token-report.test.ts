@@ -3,12 +3,14 @@ import { formatDollars, formatPercent, formatTokens } from '#domain/usage/token-
 import type { TokenPrices } from '#domain/usage/token-prices';
 import {
   cachedPercentOf,
+  hasNewUnpricedModel,
   PeriodWindows,
   perMillionOf,
   sharesOf,
   type TokenMachine,
   TokenMetric,
   type TokenReportInput,
+  TokenWindowUnit,
   tokenChartOf,
   tokenDayRowsOf,
   tokenReportOf,
@@ -288,6 +290,40 @@ describe('the rows a site would draw', () => {
     expect(days[0]).toMatchObject({ day: '2026-11-10', machine: 'macbook', account: 'work', input: 200, sessions: 2 });
     expect(days[0]?.cost).toBeCloseTo(0.002955);
     expect(days[1]?.cost).toBeUndefined();
+  });
+});
+
+describe('a model the stored prices lack', () => {
+  const fetchedAt = '2026-11-12T09:30:00.000Z';
+  function isNewIn(rows: TokenUsageRow[], overrides: Partial<TokenReportInput> = {}) {
+    const report = reportOf([machineOf('macbook', rows)], { prices: { ...Prices, fetchedAt }, ...overrides });
+    return hasNewUnpricedModel(rows, report);
+  }
+  const recent = rowOf('2026-11-12T14', { model: 'claude-new-1' });
+  const older = rowOf('2026-11-10T09', { model: 'claude-new-1' });
+
+  it('counts as new when it was first used after they were fetched', () => {
+    expect(isNewIn([recent])).toBe(true);
+    expect(isNewIn([rowOf('2026-11-12T09', { model: 'claude-new-1' })])).toBe(true);
+  });
+  it('is not new when it was already in use then, or when it has a price', () => {
+    expect(isNewIn([older, recent])).toBe(false);
+    expect(isNewIn([rowOf('2026-11-12T14')])).toBe(false);
+    expect(isNewIn([rowOf('2026-11-12T14', { provider: 'antigravity', model: 'gpt-test-1-high' })])).toBe(false);
+  });
+  it('cannot be told with no table at all', () => {
+    expect(isNewIn([recent], { prices: { source: 'litellm', rates: {} } })).toBe(false);
+  });
+  it('does not count when the filter or the period leaves it out', () => {
+    expect(isNewIn([recent], { filter: { ...NoUsageFilter, accounts: ['work'] } })).toBe(false);
+    expect(isNewIn([recent], { filter: { ...NoUsageFilter, providers: ['claude'] } })).toBe(false);
+    const nextDay = { now: Now + 24 * 3_600_000, window: { unit: TokenWindowUnit.days, length: 1 } };
+    expect(isNewIn([recent], nextDay)).toBe(false);
+  });
+  it('is known from a row the filter or the period leaves out', () => {
+    const shown = { ...recent, account: 'personal' };
+    expect(isNewIn([older, shown], { filter: { ...NoUsageFilter, accounts: ['work'] } })).toBe(false);
+    expect(isNewIn([older, recent], { window: { unit: TokenWindowUnit.days, length: 1 } })).toBe(false);
   });
 });
 
