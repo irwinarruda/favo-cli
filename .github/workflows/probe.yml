@@ -39,4 +39,5 @@ jobs:
           ln -s "$(command -v node)" node_modules/.bin/node
           ls -la node_modules/.bin
           echo "REAL=$PWD/node_modules/.bin" >> "$GITHUB_ENV"
-      - run: python3 probe/two.py
+      - run: bun run build && cp dist/favo dist/keep && git show origin/main:apps/server/src/modules/desktop/gateways/mac.desktop-apps.ts > /tmp/m.ts && cp dist/keep dist/favo-plutil && cp /tmp/m.ts apps/server/src/modules/desktop/gateways/mac.desktop-apps.ts && bun run build
+      - run: python3 probe/three.py

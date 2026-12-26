@@ -52,9 +52,11 @@ export class MacDesktopApps extends UnixDesktopApps {
   }
 
   private async hasBundleId(bundle: string, bundleId: string) {
+    const info = `${bundle}/Contents/Info.plist`;
+    if ((await this.fileSystem.entry(info)).kind === EntryKind.missing) return false;
     const { code, stdout } = await this.processes.run({
       command: 'plutil',
-      args: ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', `${bundle}/Contents/Info.plist`],
+      args: ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', info],
       timeoutMs: CommandTimeoutMs,
     });
     return code === 0 && stdout.trim() === bundleId;
