@@ -4,6 +4,7 @@
 
 ### Added
 
+- Install favo with one line and nothing else on your computer: `curl -fsSL https://favo.irwinarruda.com/install.sh | bash` on macOS and Linux, or `irm https://favo.irwinarruda.com/install.ps1 | iex` in PowerShell on Windows. No Node, npm or Homebrew. Both check the download against its published hash, and `FAVO_VERSION` picks a version.
 - `favo update` now updates a favo that no package manager installed: one from the install script, or one another machine put here. It downloads the newest release from GitHub, checks its hash, makes sure it starts, and only then replaces the old one, even on Windows while favo is running. Before, it left that favo as it was. A favo at 0.22.0 or older cannot do this yet, so run the install line once more to move past it.
 
 ## [0.22.0] - 2026-12-26

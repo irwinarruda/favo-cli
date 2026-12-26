@@ -281,6 +281,26 @@ jobs:
           npm install --prefix .github/scripts --no-save --no-audit --no-fund --ignore-scripts @lydell/node-pty@1.1.0
           node .github/scripts/open-comb.mjs "${binary}"
 
+      # The scripts favo.irwinarruda.com serves, against the public release. Tests
+      # run them on a pretend one, and only this shows they find the real files.
+      - name: Install favo with the install script
+        env:
+          FAVO_VERSION: ${{ env.RELEASE_TAG }}
+          FAVO_INSTALL_DIR: ${{ runner.temp }}/favo-installed
+        run: |
+          binary="${FAVO_INSTALL_DIR}/favo"
+          if [[ "${RUNNER_OS}" == "Windows" ]]; then
+            powershell -NoProfile -Command "Get-Content -Raw scripts/install.ps1 | iex"
+            binary="${binary}.exe"
+          else
+            bash < scripts/install.sh
+          fi
+          printed="$("${binary}" --version | tr -d '\r')"
+          if [[ "v${printed}" != "${RELEASE_TAG}" ]]; then
+            echo "::error::the installed favo printed ${printed}, expected ${RELEASE_TAG}"
+            exit 1
+          fi
+
   # npm comes last because it is the one step that can't be taken back: a version
   # number is spent for good once published. By now the launcher it ships has
   # downloaded and run every binary on a real machine.
