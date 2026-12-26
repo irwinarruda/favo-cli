@@ -209,7 +209,7 @@ describe('machine status', () => {
 });
 
 describe('installing favo on a machine', () => {
-  const PosixActivate = /^chmod \+x ~\/\.favo\/bin\/favo\.new\.[\da-f-]+ && .*~\/\.favo\/bin\/favo --version$/;
+  const PosixActivate = /^chmod \+x ~\/\.favo\/bin\/favo\.new\.[\w-]+ && .*~\/\.favo\/bin\/favo --version$/;
 
   async function serverWithAsset() {
     const server = createTestServer();
@@ -227,34 +227,31 @@ describe('installing favo on a machine', () => {
       {
         target: 'bee@devbox',
         localPath: `${VersionedAssets}/favo-linux-x64`,
-        remotePath: expect.stringMatching(/^\.favo\/bin\/favo\.new\.[\da-f-]+$/),
+        remotePath: '.favo/bin/favo.new.devbox',
         isCompressed: true,
       },
     ]);
   });
-  it('gives concurrent installs distinct staged files and cleans up a staged file when activation fails', async () => {
+  it('stages one computer listed twice in two files, and a new attempt over what the last one left', async () => {
     const { client, ssh } = await serverWithAsset();
     await client.call(addMachine, { target: 'bee@studio' });
     ssh.reply(PosixActivate, { stdout: '0.1.0\n' });
     await Promise.all(['devbox', 'studio'].map((id) => client.call(installMachine, { id })));
-    expect(new Set(ssh.uploads.map(({ remotePath }) => remotePath)).size).toBe(2);
-    ssh.reply(PosixActivate, { code: 1, stdout: '' });
-    await expect(client.call(installMachine, { id: 'devbox' })).rejects.toMatchObject({
-      code: 'machineUnreachable',
-      message: 'favo did not start on devbox.',
-    });
-    const failedPath = ssh.uploads.at(-1)!.remotePath;
-    expect(ssh.commands.at(-1)).toBe(`rm -f ~/${failedPath}`);
+    await client.call(installMachine, { id: 'devbox' });
+    expect(ssh.uploads.map(({ remotePath }) => remotePath)).toEqual([
+      '.favo/bin/favo.new.devbox',
+      '.favo/bin/favo.new.studio',
+      '.favo/bin/favo.new.devbox',
+    ]);
   });
-  it('cleans up a staged file when upload fails while ssh is still reachable', async () => {
+  it('says so when the upload fails, and does not touch the favo there', async () => {
     const { client, ssh } = await serverWithAsset();
     ssh.uploadCode = 1;
     await expect(client.call(installMachine, { id: 'devbox' })).rejects.toMatchObject({
       code: 'machineUnreachable',
       message: 'Upload to devbox failed.',
     });
-    const failedPath = ssh.uploads.at(-1)!.remotePath;
-    expect(ssh.commands.at(-1)).toBe(`rm -f ~/${failedPath}`);
+    expect(ssh.commands.some((command) => PosixActivate.test(command))).toBe(false);
   });
   it('never reports success without seeing favo run there', async () => {
     const { client } = await serverWithAsset();
@@ -283,7 +280,7 @@ describe('getting the binary a machine needs', () => {
   const uname = 'Linux x86_64';
   const asset = 'favo-linux-x64';
   const release = publishedAssetOf(asset, FavoVersion);
-  const PosixActivate = /^chmod \+x ~\/\.favo\/bin\/favo\.new\.[\da-f-]+ && .*~\/\.favo\/bin\/favo --version$/;
+  const PosixActivate = /^chmod \+x ~\/\.favo\/bin\/favo\.new\.[\w-]+ && .*~\/\.favo\/bin\/favo --version$/;
   const FetchCommand = new RegExp(`^sh -c 'cd ~/\\.favo/bin && fetched=favo\\.fetch\\.\\$\\$ && .*${release.sha256}`);
   const Released = `${VersionedAssets}/released/${asset}`;
 
@@ -339,7 +336,7 @@ describe('getting the binary a machine needs', () => {
       {
         target: 'bee@devbox',
         localPath: Released,
-        remotePath: expect.stringMatching(/^\.favo\/bin\/favo\.new\.[\da-f-]+$/),
+        remotePath: '.favo/bin/favo.new.devbox',
         isCompressed: true,
       },
     ]);
@@ -356,6 +353,23 @@ describe('getting the binary a machine needs', () => {
       { localPath: Released, isCompressed: false },
       { localPath: Released, isCompressed: false },
     ]);
+  });
+  it('copies to a machine at home that ssh reaches through Tailscale', async () => {
+    const machineAddress = '100.101.102.103';
+    async function uploadsOver(route: string) {
+      const server = createTestServer({
+        peers: [{ name: 'devbox', isOnline: true, os: 'linux', addresses: [machineAddress], route }],
+      });
+      await server.client.call(addMachine, { target: 'bee@devbox' });
+      const connection = `100.64.0.1 52144 ${machineAddress} 22`;
+      server.ssh.reply(ProbeCommands.posixInstall, { stdout: `${uname}\n${connection}\n` });
+      server.ssh.reply(PosixActivate, { stdout: `${FavoVersion}\n` });
+      await server.client.call(installMachine, { id: 'devbox' });
+      return server.ssh.uploads.length;
+    }
+    expect(await uploadsOver('192.168.1.30:41641')).toBe(1);
+    expect(await uploadsOver('203.0.113.7:41641')).toBe(0);
+    expect(await uploadsOver('')).toBe(0);
   });
   it('downloads once for every machine that needs the upload at the same time', async () => {
     const { client, releaseAssets, ssh } = await serverWithNoBinary();
@@ -412,7 +426,7 @@ describe('getting the binary a machine needs', () => {
   });
   it('surfaces a missing release after one lookup and leaves the machine untouched', async () => {
     const { client, releaseAssets, ssh } = await serverWithNoBinary();
-    const { prepare } = installPlanFor('posix', uname);
+    const { prepare } = installPlanFor('posix', uname, 'devbox');
     releaseAssets.failure = `Could not download ${asset}.gz (favo ${FavoVersion}): it timed out`;
     await expect(client.call(installMachine, { id: 'devbox' })).rejects.toMatchObject({
       code: 'assetMissing',
@@ -426,8 +440,7 @@ describe('getting the binary a machine needs', () => {
 });
 
 describe('a Windows machine', () => {
-  const WindowsActivate =
-    /^cmd\.exe \/c "\(if not exist \.favo\\bin\\favo\.exe\.new\.[\da-f-]+ exit \/b 1\) && .*favo\.exe --version"$/;
+  const WindowsActivate = installPlanFor('windows', '', 'winbox').activate;
 
   async function serverWithWindows() {
     const server = createTestServer();
@@ -453,7 +466,7 @@ describe('a Windows machine', () => {
       {
         target: 'bee@winbox',
         localPath: `${VersionedAssets}/favo-windows-x64.exe`,
-        remotePath: expect.stringMatching(/^\.favo\/bin\/favo\.exe\.new\.[\da-f-]+$/),
+        remotePath: '.favo/bin/favo.exe.new.winbox',
         isCompressed: true,
       },
     ]);
@@ -477,6 +490,14 @@ describe('a Windows machine', () => {
     ssh.reply(WindowsActivate, { stdout: '0.1.0' });
     await client.call(installMachine, { id: 'winbox' });
     expect(ssh.commands.join(' ')).not.toMatch(/uname|mkdir -p|chmod|ln -sf/);
+  });
+  it('gets a plain copy on your own network, where compressing takes longer than it saves', async () => {
+    const { client, ssh } = await serverWithWindows();
+    await client.call(addMachine, { target: 'bee@winbox' });
+    ssh.reply(ProbeCommands.windowsInstall, { stdout: '192.168.1.20 52144 192.168.1.30 22\r\n' });
+    ssh.reply(WindowsActivate, { stdout: '0.1.0' });
+    await client.call(installMachine, { id: 'winbox' });
+    expect(ssh.uploads.map(({ isCompressed }) => isCompressed)).toEqual([false]);
   });
 });
 

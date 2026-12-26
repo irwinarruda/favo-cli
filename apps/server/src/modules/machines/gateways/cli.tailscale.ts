@@ -8,7 +8,12 @@ const TailscaleCommands = [
 ];
 const StatusTimeoutMs = 5_000;
 
-type TailscaleStatus = { Peer?: Record<string, { HostName?: string; Online?: boolean; OS?: string }> };
+type TailscaleStatus = {
+  Peer?: Record<
+    string,
+    { HostName?: string; Online?: boolean; OS?: string; TailscaleIPs?: string[]; CurAddr?: string }
+  >;
+};
 
 export class CliTailscale extends Tailscale {
   constructor(private readonly processes: ProcessRunner) {
@@ -24,6 +29,8 @@ export class CliTailscale extends Tailscale {
         name: peer.HostName ?? '',
         isOnline: peer.Online ?? false,
         os: peer.OS ?? '',
+        addresses: peer.TailscaleIPs,
+        route: peer.CurAddr,
       }));
     }
     return [];

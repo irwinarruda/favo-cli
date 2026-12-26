@@ -9,6 +9,7 @@ import {
   isOnSameNetwork,
   ProbeCommands,
   parsePosixProbe,
+  tailscaleAddressOf,
 } from '@favo/domain/machines/remote-commands';
 import { assertDomain, DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { EntryKind } from '@favo/domain/sharing/shared-item';
@@ -16,6 +17,7 @@ import type { HooksService } from '@/modules/accounts/services/hooks.service';
 import type { ReleaseAssets } from '@/modules/machines/gateways/release-assets';
 import type { RemoteBackends } from '@/modules/machines/gateways/remote-backends';
 import type { Ssh } from '@/modules/machines/gateways/ssh';
+import type { Tailscale } from '@/modules/machines/gateways/tailscale';
 import type { MachinesService } from '@/modules/machines/services/machines.service';
 import type { FileSystem } from '@/modules/system/gateways/file-system';
 import type { FavoPaths } from '@/shared/config/favo-paths';
@@ -30,6 +32,7 @@ export class InstallerService {
     private readonly machines: MachinesService,
     private readonly ssh: Ssh,
     private readonly remotes: RemoteBackends,
+    private readonly tailscale: Tailscale,
     private readonly releaseAssets: ReleaseAssets,
     private readonly hooks: HooksService,
     private readonly fileSystem: FileSystem,
@@ -41,16 +44,13 @@ export class InstallerService {
     const machine = await this.machines.requireRemote(id);
     const target = machine.target!;
     const system = machine.system ?? RemoteSystem.posix;
-    const probe = system === RemoteSystem.posix ? await this.ssh.exec(target, ProbeCommands.posixInstall) : undefined;
-    assertDomain(
-      probe?.code !== SshFailureCode,
-      DomainErrorCode.machineUnreachable,
-      `Could not reach ${machine.name}.`
-    );
-    const { uname, connection } = parsePosixProbe(probe?.stdout ?? '');
-    const isNearby = isOnSameNetwork(connection);
-    const plan = installPlanFor(system, uname, crypto.randomUUID());
-    const canFetch = system === RemoteSystem.posix && !isNearby;
+    const isWindows = system === RemoteSystem.windows;
+    const probe = await this.ssh.exec(target, isWindows ? ProbeCommands.windowsInstall : ProbeCommands.posixInstall);
+    assertDomain(probe.code !== SshFailureCode, DomainErrorCode.machineUnreachable, `Could not reach ${machine.name}.`);
+    const { uname, connection } = isWindows ? { uname: '', connection: probe.stdout } : parsePosixProbe(probe.stdout);
+    const isNearby = isOnSameNetwork(connection, await this.tailscaleRouteOf(connection));
+    const plan = installPlanFor(system, uname, id);
+    const canFetch = !isWindows && !isNearby;
     const fetchCommand = canFetch ? await this.fetchCommandOf(plan.assetName, plan.stagedName) : undefined;
     const binary = fetchCommand ? undefined : await this.binaryOf(plan.assetName);
     const hooksStep = await this.hooksStepFor(id);
@@ -64,20 +64,21 @@ export class InstallerService {
     if (fetched?.code !== 0) {
       const localPath = binary ?? (await this.binaryOf(plan.assetName));
       const upload = await this.ssh.upload(target, localPath, plan.stagedPath, !isNearby);
-      if (upload.code !== 0) {
-        if (upload.code !== SshFailureCode) await this.ssh.exec(target, plan.cleanup).catch(() => undefined);
-        throw new DomainError(DomainErrorCode.machineUnreachable, `Upload to ${machine.name} failed.`);
-      }
+      assertDomain(upload.code === 0, DomainErrorCode.machineUnreachable, `Upload to ${machine.name} failed.`);
     }
     this.remotes.close(id);
     const activate = await this.ssh.exec(target, plan.activate);
     const version = versionFrom(activate.stdout);
-    if (!version) {
-      if (activate.code !== SshFailureCode) await this.ssh.exec(target, plan.cleanup).catch(() => undefined);
-      throw new DomainError(DomainErrorCode.machineUnreachable, `favo did not start on ${machine.name}.`);
-    }
+    assertDomain(version, DomainErrorCode.machineUnreachable, `favo did not start on ${machine.name}.`);
     if (hooksStep) await this.machines.forward(this.request(hooksStep, id)).catch(() => undefined);
     return { version };
+  }
+
+  private async tailscaleRouteOf(connection: string) {
+    const address = tailscaleAddressOf(connection);
+    if (!address) return undefined;
+    const peers = await this.tailscale.peers().catch(() => []);
+    return peers.find(({ addresses }) => addresses?.includes(address))?.route;
   }
 
   private async fetchCommandOf(assetName: string, stagedName: string) {

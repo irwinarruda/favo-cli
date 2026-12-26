@@ -19,7 +19,7 @@ function serve(reply: () => Response) {
   return `http://127.0.0.1:${server.port}/favo-linux-x64.gz`;
 }
 
-async function fetchThere(url: string, sha256 = PackedSha256, stagedName = 'favo.new') {
+async function fetchThere(url: string, sha256 = PackedSha256, stagedName = 'favo.new.devbox') {
   const child = Bun.spawn(['/bin/sh', '-c', fetchCommandFor({ url, sha256 }, stagedName)], {
     env: { HOME: home, PATH: process.env.PATH },
     stdout: 'ignore',
@@ -44,9 +44,9 @@ afterEach(async () => {
 describe.skipIf(isWindows)('the download a machine runs for itself', () => {
   it('leaves only the unpacked binary, staged beside the favo running now', async () => {
     expect(await fetchThere(serve(() => new Response(Packed)))).toBe(0);
-    expect(readFileSync(`${bin}/favo.new`)).toEqual(Binary);
+    expect(readFileSync(`${bin}/favo.new.devbox`)).toEqual(Binary);
     expect(readFileSync(`${bin}/favo`, 'utf8')).toBe('the favo running now');
-    expect(readdirSync(bin).toSorted()).toEqual(['favo', 'favo.new']);
+    expect(readdirSync(bin).toSorted()).toEqual(['favo', 'favo.new.devbox']);
   });
   it('stages nothing when the file does not match the hash it was given', async () => {
     const tampered = gzipSync('#!/bin/sh\necho pwned\n');
@@ -72,10 +72,10 @@ describe.skipIf(isWindows)('the download a machine runs for itself', () => {
     expect(readdirSync(bin).toSorted()).toEqual(['favo', 'favo.new.a', 'favo.new.b']);
   });
   it('cleans up temporary files when the shell is terminated mid-download', async () => {
-    const command = fetchCommandFor({ url: 'http://127.0.0.1:1/unused.gz', sha256: PackedSha256 }).replace(
-      /curl [^&]+/,
-      'touch $fetched.gz && kill -TERM $$'
-    );
+    const command = fetchCommandFor(
+      { url: 'http://127.0.0.1:1/unused.gz', sha256: PackedSha256 },
+      'favo.new.devbox'
+    ).replace(/curl [^&]+/, 'touch $fetched.gz && kill -TERM $$');
     const child = Bun.spawn(['/bin/sh', '-c', command], {
       env: { HOME: home, PATH: process.env.PATH },
       stdout: 'ignore',
