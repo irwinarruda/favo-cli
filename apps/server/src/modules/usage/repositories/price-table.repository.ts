@@ -7,6 +7,8 @@ import type { FavoPaths } from '@/shared/config/favo-paths';
 const PriceTable = z.strictObject({ fetchedAt: z.iso.datetime(), rates: TokenRates });
 export type PriceTable = z.infer<typeof PriceTable>;
 
+const PriceAttempt = z.strictObject({ at: z.iso.datetime() });
+
 export class PriceTableRepository {
   constructor(
     private readonly fileSystem: FileSystem,
@@ -20,7 +22,21 @@ export class PriceTableRepository {
   }
 
   async save(table: PriceTable) {
+    await this.write(this.paths.priceTableFile, table);
+  }
+
+  async lastAttempt() {
+    const text = await this.fileSystem.readText(this.paths.priceAttemptFile);
+    const parsed = PriceAttempt.safeParse(parseJson(text ?? ''));
+    return parsed.success ? parsed.data.at : undefined;
+  }
+
+  async saveAttempt(at: string) {
+    await this.write(this.paths.priceAttemptFile, { at });
+  }
+
+  private async write(path: string, document: unknown) {
     await this.fileSystem.ensurePrivateDirectory(this.paths.usage);
-    await this.fileSystem.replaceText(this.paths.priceTableFile, `${JSON.stringify(table)}\n`);
+    await this.fileSystem.replaceText(path, `${JSON.stringify(document)}\n`);
   }
 }

@@ -4,6 +4,7 @@ import { readKeptTokenUsage } from '@favo/contracts/rpc/usage/read-kept-token-us
 import { readTokenPrices } from '@favo/contracts/rpc/usage/read-token-prices';
 import { readTokenUsage } from '@favo/contracts/rpc/usage/read-token-usage';
 import { readUsageView } from '@favo/contracts/rpc/usage/read-usage-view';
+import { refreshTokenPrices } from '@favo/contracts/rpc/usage/refresh-token-prices';
 import { saveUsageView } from '@favo/contracts/rpc/usage/save-usage-view';
 import type { LimitsService } from '@/modules/usage/services/limits.service';
 import type { PricesService } from '@/modules/usage/services/prices.service';
@@ -23,6 +24,7 @@ export function registerUsageController(
   router.handle(keepTokenUsage, ({ id, usage }) => tokens.keep(id, usage));
   router.handle(readKeptTokenUsage, ({ id }) => tokens.kept(id));
   router.handle(readTokenPrices, ({ models, isFresh }) => prices.read(models, isFresh));
+  router.handle(refreshTokenPrices, () => prices.refreshApart());
   router.handle(readUsageView, () => view.read());
   router.handle(saveUsageView, (params) => view.save(params));
 }
