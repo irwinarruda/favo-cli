@@ -1,0 +1,35 @@
+name: probe-macos
+on:
+  push:
+    branches: [scratch/macos]
+permissions:
+  contents: read
+concurrency:
+  group: probe-macos
+  cancel-in-progress: true
+jobs:
+  probe:
+    name: probe ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: |
+          bun run build && cp dist/favo dist/keep
+          git show origin/perf/faster-start:scripts/build.ts > scripts/build-fast.ts && bun scripts/build-fast.ts && mv dist/favo dist/favo-fast && mv dist/keep dist/favo
+          bun build --compile --outfile=dist/stub probe/stub.ts
+          sys=$(uname -s | tr A-Z a-z); arch=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')
+          curl -fsSL https://github.com/irwinarruda/favo-cli/releases/download/v0.21.0/favo-$sys-$arch.gz | gunzip > dist/favo-021 && chmod +x dist/favo-021
+          ls -la dist
+      - run: python3 probe/one.py
