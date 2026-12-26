@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname } from 'node:path';
@@ -20,12 +20,19 @@ const Rows = [
   { id: 'a', n: 1 },
   { id: 'b', n: 2 },
 ];
+const SettledAfterMs = 20;
 const Tables = ['first', 'second'].map((name) => ({ name, query: `select id, n from ${name}` }));
 
 type Row = { id: string; n: number };
 
-function onDisk(wholeFileLimitBytes?: number, streamChunkBytes?: number, longestTurnMs?: number) {
-  const logs = new DiskTokenLogs(wholeFileLimitBytes, streamChunkBytes, longestTurnMs);
+function onDisk(
+  wholeFileLimitBytes?: number,
+  streamChunkBytes?: number,
+  longestTurnMs?: number,
+  settledAfterMs = SettledAfterMs,
+  platform: string = process.platform
+) {
+  const logs = new DiskTokenLogs(platform, wholeFileLimitBytes, streamChunkBytes, longestTurnMs, settledAfterMs);
   function write(path: string, lines: string[]) {
     mkdirSync(dirname(path), { recursive: true });
     const text = lines.join('\n');
@@ -74,6 +81,12 @@ const doubles: [string, () => Double, string][] = [
 async function pathsOf(logs: TokenLogs, folder: string, suffixes: string[], isDeep?: boolean) {
   const { files } = await logs.files(folder, suffixes, isDeep);
   return files.map(({ path }) => path);
+}
+
+async function stampOf(logs: TokenLogs, folder: string) {
+  await Bun.sleep(SettledAfterMs * 2);
+  const { files } = await logs.files(folder, ['.jsonl', '.db']);
+  return files[0]?.stamp;
 }
 
 async function rowsOf(logs: TokenLogs, path: string, tables = Tables) {
@@ -192,6 +205,21 @@ describe.each(doubles)('token logs on %s', (_name, create, root) => {
     writeTable(`${root}/listed/own.db`, 'first', Rows);
     expect(await pathsOf(logs, `${root}/listed`, ['.db'])).toEqual([`${root}/listed/own.db`]);
   });
+  it('stamps a log the same until it is written again', async () => {
+    const { logs, write, writeTable } = create();
+    write(`${root}/stamps/text/one.jsonl`, Lines);
+    writeTable(`${root}/stamps/table/own.db`, 'first', Rows);
+    const text = await stampOf(logs, `${root}/stamps/text`);
+    const table = await stampOf(logs, `${root}/stamps/table`);
+    expect(text).toBeString();
+    expect(table).toBeString();
+    expect(await stampOf(logs, `${root}/stamps/text`)).toBe(text);
+    expect(await stampOf(logs, `${root}/stamps/table`)).toBe(table);
+    write(`${root}/stamps/text/one.jsonl`, [...Lines, LongLine]);
+    writeTable(`${root}/stamps/table/own.db`, 'second', Rows);
+    expect(await stampOf(logs, `${root}/stamps/text`)).not.toBe(text);
+    expect(await stampOf(logs, `${root}/stamps/table`)).not.toBe(table);
+  });
   it('says so when a database cannot be read', async () => {
     const { logs } = create();
     const call = rowsOf(logs, `${root}/rows/gone.db`);
@@ -200,6 +228,66 @@ describe.each(doubles)('token logs on %s', (_name, create, root) => {
 });
 
 describe('token logs on disk', () => {
+  it('stamps a log that was edited to the same size and given its old time back differently', async () => {
+    const { logs, write } = onDisk();
+    const path = `${realRoot}/edited/one.jsonl`;
+    write(path, ['{"usage":1}']);
+    const long = new Date('2026-01-01T00:00:00.000Z');
+    utimesSync(path, long, long);
+    const before = await stampOf(logs, dirname(path));
+    write(path, ['{"usage":2}']);
+    utimesSync(path, long, long);
+    expect(before).toBeString();
+    expect(await stampOf(logs, dirname(path))).not.toBe(before);
+  });
+  it('gives no stamp to a log written a moment ago, or in the future', async () => {
+    const { logs, write } = onDisk(undefined, undefined, undefined, 60_000);
+    const old = new Date('2026-01-01T00:00:00.000Z');
+    write(`${realRoot}/fresh/one.jsonl`, Lines);
+    expect(await stampOf(logs, `${realRoot}/fresh`)).toBeUndefined();
+    utimesSync(`${realRoot}/fresh/one.jsonl`, old, old);
+    expect(await stampOf(logs, `${realRoot}/fresh`)).toBeUndefined();
+    const settled = onDisk();
+    settled.write(`${realRoot}/ahead/one.jsonl`, Lines);
+    const ahead = new Date(Date.now() + 3_600_000);
+    utimesSync(`${realRoot}/ahead/one.jsonl`, ahead, ahead);
+    expect(await stampOf(settled.logs, `${realRoot}/ahead`)).toBeUndefined();
+  });
+  it('stamps a database by what still waits in its write-ahead log too', async () => {
+    const { logs } = onDisk(undefined, undefined, undefined, undefined, 'linux');
+    const path = `${realRoot}/waiting/own.db`;
+    mkdirSync(dirname(path), { recursive: true });
+    const database = new Database(path);
+    database.run('pragma journal_mode = wal');
+    database.run('create table first (id text primary key, n integer)');
+    database.run('pragma wal_checkpoint(truncate)');
+    const onItsOwn = await stampOf(logs, dirname(path));
+    const untouched = statSync(path).mtimeMs;
+    database.run("insert into first values ('a', 1)");
+    const waiting = await stampOf(logs, dirname(path));
+    database.run("insert into first values ('b', 2)");
+    const more = await stampOf(logs, dirname(path));
+    expect(statSync(path).mtimeMs).toBe(untouched);
+    expect(await rowsOf(logs, path, [Tables[0]!])).toEqual(Rows);
+    expect(await stampOf(logs, dirname(path))).toBe(more);
+    database.close();
+    expect(new Set([onItsOwn, waiting, more]).size).toBe(3);
+    expect(onItsOwn).toBeString();
+  });
+  it('gives no stamp on Windows to a database that is still open, since its times may lag behind', async () => {
+    const { logs } = onDisk(undefined, undefined, undefined, undefined, 'win32');
+    const path = `${realRoot}/lagging/own.db`;
+    mkdirSync(dirname(path), { recursive: true });
+    const database = new Database(path);
+    database.run('pragma journal_mode = wal');
+    database.run('create table first (id text primary key, n integer)');
+    const waiting = await stampOf(logs, dirname(path));
+    database.run('pragma wal_checkpoint(truncate)');
+    const settled = await stampOf(logs, dirname(path));
+    database.close();
+    expect(waiting).toBeUndefined();
+    expect(settled).toBeString();
+  });
   it.skipIf(process.platform === 'win32')('walks a folder once when a link leads back into it', async () => {
     const { logs, write, link } = onDisk();
     write(`${realRoot}/loop/a/one.jsonl`, Lines);
@@ -268,7 +356,7 @@ describe('token logs on disk', () => {
     database.run(insertNew, ['msg_8', 'ses_fork', 'assistant', 5, 9500, 9500, JSON.stringify(fresh)]);
     database.close();
     const numbers = { input: 10, output: 40, reasoning: 5, cacheRead: 2000, cacheWrite: 300 };
-    const rows = await rowsOf(new DiskTokenLogs(), path, OpencodeTokenTables);
+    const rows = await rowsOf(new DiskTokenLogs(process.platform), path, OpencodeTokenTables);
     expect(rows).toEqual([
       { id: 'msg_1', session: 'ses_a', at: 1000, model: 'glm-test-1', ...numbers },
       { id: 'msg_orphan', session: 'ses_gone', at: 3500, model: 'glm-test-1', ...numbers },
@@ -298,7 +386,7 @@ describe('token logs on disk', () => {
       path,
       Buffer.concat([Bun.zstdCompressSync(Buffer.from(LongLine)).subarray(0, 12), Buffer.from('nope')])
     );
-    const call = linesOf(new DiskTokenLogs(limit), path);
+    const call = linesOf(new DiskTokenLogs(process.platform, limit), path);
     await expect(call).rejects.toMatchObject({ code: DomainErrorCode.logUnreadable });
   });
   it('knows how large a rollout is once unpacked, from its first bytes', () => {

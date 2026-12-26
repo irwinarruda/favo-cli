@@ -68,7 +68,7 @@ export function createProductionServer(env: Record<string, string | undefined>) 
       releaseAssets: new GithubReleaseAssets(),
       desktopApps: desktopAppsFor(isInSshSession),
       herdr: new CliHerdr(processes),
-      tokenLogs: new DiskTokenLogs(),
+      tokenLogs: new DiskTokenLogs(platform()),
       priceSource: new LitellmPriceSource(env.FAVO_PRICES_URL),
     },
     {

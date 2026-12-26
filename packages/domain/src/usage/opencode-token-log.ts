@@ -1,8 +1,8 @@
 import { isPersonalAccount } from '#domain/accounts/account';
 import {
-  addTokenEntry,
+  addToTokenReading,
   processedTokensOf,
-  type TokenLedger,
+  type TokenReading,
   type TokenTable,
   tokenCountOf,
 } from '#domain/usage/token-usage';
@@ -48,7 +48,7 @@ export function opencodeTokenFolderOf(account: string, seatPath: string) {
   return isPersonalAccount(account) ? seatPath : `${seatPath}/${DataFolder}`;
 }
 
-export function readOpencodeTokenRow(ledger: TokenLedger, row: unknown) {
+export function readOpencodeTokenRow(reading: TokenReading, row: unknown) {
   if (typeof row !== 'object' || row === null) return;
   const record: OpencodeRow = row;
   const at = typeof record.at === 'number' ? new Date(record.at).getTime() : Number.NaN;
@@ -66,12 +66,12 @@ export function readOpencodeTokenRow(ledger: TokenLedger, row: unknown) {
     spoken === undefined ||
     reasoning === undefined
   ) {
-    ledger.skipped += 1;
+    reading.skipped += 1;
     return;
   }
   const counts = { input, cacheRead, cacheWrite, output: spoken + reasoning };
   if (processedTokensOf(counts) === 0) return;
   const key = typeof record.id === 'string' ? record.id : undefined;
   const session = typeof record.session === 'string' ? record.session : '';
-  addTokenEntry(ledger, { key, at, session, model, ...counts });
+  addToTokenReading(reading, { key, at, session, model, ...counts });
 }

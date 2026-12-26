@@ -42,6 +42,7 @@ import { registerUsageController } from '@/modules/usage/controllers/usage.contr
 import type { PriceSource } from '@/modules/usage/gateways/price-source';
 import type { TokenLogs } from '@/modules/usage/gateways/token-logs';
 import { PriceTableRepository } from '@/modules/usage/repositories/price-table.repository';
+import { TokenReadingRepository } from '@/modules/usage/repositories/token-reading.repository';
 import { TokenUsageRepository } from '@/modules/usage/repositories/token-usage.repository';
 import { LimitsService } from '@/modules/usage/services/limits.service';
 import { PricesService } from '@/modules/usage/services/prices.service';
@@ -109,7 +110,13 @@ export function createServer(gateways: ServerGateways, options: ServerOptions) {
     paths
   );
   const limits = new LimitsService(accounts, providers, fileSystem, clock, paths);
-  const tokens = new TokensService(accounts, tokenLogs, new TokenUsageRepository(fileSystem, paths), clock);
+  const tokens = new TokensService(
+    accounts,
+    tokenLogs,
+    new TokenUsageRepository(fileSystem, paths),
+    new TokenReadingRepository(fileSystem, paths, FavoVersion),
+    clock
+  );
   const prices = new PricesService(priceSource, new PriceTableRepository(fileSystem, paths), clock);
   const usageView = new UsageViewService(config);
   const threads = new ThreadsService(

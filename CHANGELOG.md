@@ -5,6 +5,7 @@
 ### Changed
 
 - For a machine where the connection attempt itself timed out, `favo list --json` and `favo machine list --json` now also say `"hasConnectTimedOut": true`.
+- Counting tokens and cost again is faster, most of all with a long history: favo remembers what each session log held in `~/.favo/usage/token-readings.json` and reads only the logs that changed. The first count after installing or updating favo still reads them all.
 
 ### Fixed
 

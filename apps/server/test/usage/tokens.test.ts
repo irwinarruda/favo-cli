@@ -488,6 +488,153 @@ describe('what the record remembers about the logs', () => {
   });
 });
 
+describe('a log that did not change', () => {
+  const Transcript = [
+    {
+      type: 'PLANNER_RESPONSE',
+      step_index: 1,
+      created_at: '2026-10-30T20:05:00.000Z',
+      model: 'gemini-test-1',
+      input_tokens: 10,
+      output_tokens: 20,
+    },
+  ];
+
+  async function countedServer() {
+    const server = serverWithLogs();
+    const { client, tokenLogs } = server;
+    tokenLogs.writeTable(OpencodeDatabase, 'message', [opencodeRow('one', 40)]);
+    tokenLogs.write(AntigravityTranscript, Transcript);
+    tokenLogs.write(`${ClaudeLogs}/broken.jsonl`, ['{"message":{"usage":', claudeLine('three', 1)]);
+    const first = await client.call(readTokenUsage, { isFresh: true });
+    const everyLog = tokenLogs.reads.splice(0);
+    return { ...server, first, everyLog };
+  }
+
+  async function recordOf({ fileSystem, paths }: ReturnType<typeof createTestServer>) {
+    return fileSystem.readText(paths.tokenUsageFile);
+  }
+
+  it('is read once, whoever wrote it, and still counts the same', async () => {
+    const server = await countedServer();
+    const record = await recordOf(server);
+    expect(server.everyLog).toHaveLength(5);
+    expect(server.first).toMatchObject({ skippedRecords: 1, rows: { length: 4 } });
+    expect(await server.client.call(readTokenUsage, { isFresh: true })).toEqual(server.first);
+    expect(server.tokenLogs.reads).toEqual([]);
+    expect(await recordOf(server)).toBe(record);
+  });
+  it('leaves what favo remembers alone when no other log changed either', async () => {
+    const { client, fileSystem, paths } = await countedServer();
+    const replaced: string[] = [];
+    const replaceText = fileSystem.replaceText.bind(fileSystem);
+    fileSystem.replaceText = async (path, text) => {
+      replaced.push(path);
+      await replaceText(path, text);
+    };
+    await client.call(readTokenUsage, { isFresh: true });
+    expect(replaced).toEqual([paths.tokenUsageFile]);
+  });
+  it('is not read again because another one did', async () => {
+    const { client, tokenLogs } = await countedServer();
+    tokenLogs.write(`${ClaudeLogs}/one.jsonl`, [claudeLine('one', 40), claudeLine('two', 65)]);
+    tokenLogs.writeTable(OpencodeDatabase, 'message', [opencodeRow('one', 40), opencodeRow('two', 7)]);
+    const { rows } = await client.call(readTokenUsage, { isFresh: true });
+    expect(tokenLogs.reads).toEqual([`${ClaudeLogs}/one.jsonl`, OpencodeDatabase]);
+    expect(rows.map(({ provider, output }) => [provider, output])).toEqual([
+      ['claude', 106],
+      ['codex', 70],
+      ['opencode', 57],
+      ['antigravity', 20],
+    ]);
+  });
+  it('shares its requests with a copy that shows up later in another account', async () => {
+    const { client, tokenLogs, first } = await countedServer();
+    await client.call(createAccount, { name: 'work' });
+    tokenLogs.write(`${WorkLogs}/one.jsonl`, [claudeLine('one', 40), claudeLine('two', 60)]);
+    const { rows } = await client.call(readTokenUsage, { isFresh: true });
+    expect(tokenLogs.reads).toEqual([`${WorkLogs}/one.jsonl`]);
+    expect(rows).toEqual(first.rows);
+  });
+  it('is read every time while it may still be changing', async () => {
+    const { client, tokenLogs, first } = await countedServer();
+    tokenLogs.unsettled.push(`${ClaudeLogs}/one.jsonl`);
+    for (let count = 0; count < 2; count += 1) {
+      expect(await client.call(readTokenUsage, { isFresh: true })).toEqual(first);
+      expect(tokenLogs.reads.splice(0)).toEqual([`${ClaudeLogs}/one.jsonl`]);
+    }
+  });
+  it('is read every time when it could not be read to its end', async () => {
+    const server = createTestServer();
+    const path = `${ClaudeLogs}/one.jsonl`;
+    server.tokenLogs.write(path, [claudeLine('one', 40), claudeLine('two', 60)]);
+    server.tokenLogs.truncated.push(path);
+    for (let count = 1; count <= 2; count += 1) {
+      const { rows, skippedRecords } = await server.client.call(readTokenUsage, { isFresh: true });
+      expect(rows[0]).toMatchObject({ output: 100 });
+      expect(skippedRecords).toBe(1);
+      expect(server.tokenLogs.reads).toHaveLength(count);
+      expect(JSON.parse((await recordOf(server))!).logs).toEqual({});
+    }
+  });
+  it('is forgotten once it is gone, and its hours stay', async () => {
+    const { client, tokenLogs, first, fileSystem, paths } = await countedServer();
+    expect(await fileSystem.readText(paths.tokenReadingsFile)).toContain(`${ClaudeLogs}/one.jsonl`);
+    tokenLogs.remove(`${ClaudeLogs}/one.jsonl`);
+    expect((await client.call(readTokenUsage, { isFresh: true })).rows).toEqual(first.rows);
+    expect(await fileSystem.readText(paths.tokenReadingsFile)).not.toContain(`${ClaudeLogs}/one.jsonl`);
+  });
+  it.each<[string, (text: string) => string]>([
+    ['is empty', () => ''],
+    ['is not JSON', (text) => `x${text}`],
+    ['is JSON of another shape', () => '{"version":1}'],
+    ['was written by another favo', (text) => text.replace(/"version":"[^"]+"/, '"version":"0.0.1"')],
+    ['lost its last logs', (text) => text.split('\n').slice(0, 3).join('\n')],
+    ['holds entries of another shape', (text) => text.replaceAll('"at":', '"when":')],
+    ['has a number changed', (text) => text.replace('"output":60', '"output":90')],
+  ])('is read again when what favo remembers %s', async (_name, damage) => {
+    const { client, tokenLogs, first, everyLog, fileSystem, paths } = await countedServer();
+    const text = (await fileSystem.readText(paths.tokenReadingsFile))!;
+    await fileSystem.replaceText(paths.tokenReadingsFile, damage(text));
+    expect(await client.call(readTokenUsage, { isFresh: true })).toEqual(first);
+    expect(tokenLogs.reads.splice(0)).toEqual(everyLog);
+    expect(await client.call(readTokenUsage, { isFresh: true })).toEqual(first);
+    expect(tokenLogs.reads).toEqual([]);
+  });
+  it('is counted even when favo has nowhere to remember it', async () => {
+    const server = serverWithLogs();
+    const { client, fileSystem, paths } = server;
+    const replaceText = fileSystem.replaceText.bind(fileSystem);
+    fileSystem.replaceText = async (path, text) => {
+      if (path === paths.tokenReadingsFile) throw new Error('ENOSPC: no space left on device');
+      await replaceText(path, text);
+    };
+    const usage = await client.call(readTokenUsage, { isFresh: true });
+    expect(usage.rows).toHaveLength(2);
+    expect(await client.call(readTokenUsage, { isFresh: false })).toEqual(usage);
+  });
+  it('gives the turn back while it is counted again', async () => {
+    const { client, tokenLogs, clock } = createTestServer();
+    const lines = Array.from({ length: 200 }, (_, index) => claudeLine(`many-${index}`, 1));
+    tokenLogs.write(`${ClaudeLogs}/many.jsonl`, lines);
+    await client.call(readTokenUsage, { isFresh: true });
+    tokenLogs.reads.splice(0);
+    const start = clock.instant.getTime();
+    let elapsed = 0;
+    let turns = 0;
+    clock.now = () => {
+      elapsed += 1;
+      return new Date(start + elapsed);
+    };
+    clock.sleep = async () => {
+      turns += 1;
+    };
+    await client.call(readTokenUsage, { isFresh: true });
+    expect(tokenLogs.reads).toEqual([]);
+    expect(turns).toBeGreaterThanOrEqual(10);
+  });
+});
+
 describe('the record', () => {
   it('is empty before the first read, and is not read just by asking for it', async () => {
     const { client, tokenLogs } = serverWithLogs();
