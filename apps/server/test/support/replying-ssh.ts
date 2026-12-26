@@ -10,6 +10,8 @@ export class ReplyingSsh extends Ssh {
   killed = 0;
   stopSharingCode = 0;
   readonly stoppedSharing: string[] = [];
+  readonly sharing: boolean[] = [];
+  private readonly speakers: ((line: string) => void)[] = [];
   private readonly finishers: ((exit: Exit) => void)[] = [];
 
   constructor(private readonly reply: Reply) {
@@ -34,9 +36,17 @@ export class ReplyingSsh extends Ssh {
     this.finishers[session - 1]?.(exit);
   }
 
-  open() {
+  say(line: string, session = this.opened) {
+    this.speakers[session - 1]?.(line);
+  }
+
+  open(_target: string, _command: string, { isShared }: { isShared: boolean }) {
     this.opened++;
+    this.sharing.push(isShared);
     const listeners: ((line: string) => void)[] = [];
+    this.speakers.push((line) => {
+      for (const listener of listeners) listener(line);
+    });
     const exited = new Promise<Exit>((resolve) => {
       this.finishers.push(resolve);
     });
