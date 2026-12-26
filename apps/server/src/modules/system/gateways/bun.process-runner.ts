@@ -5,7 +5,7 @@ import { MaximumLineBytes, readLines, readTail } from '@/shared/rpc/read-lines';
 
 const MissingCommandCode = 127;
 const FailedConnectionCode = 1;
-const KillGraceMs = 2_000;
+const KillGraceMs = 60_000;
 const LeftoverSilenceMs = 1_000;
 const LeftoverLimitMs = 5_000;
 const MaximumStderrBytes = 64 * 1024;
@@ -15,7 +15,8 @@ export class BunProcessRunner extends ProcessRunner {
 
   constructor(
     private readonly baseEnv: Record<string, string | undefined>,
-    private readonly isCaseInsensitive: boolean
+    private readonly isCaseInsensitive: boolean,
+    private readonly killGraceMs = KillGraceMs
   ) {
     super();
   }
@@ -31,7 +32,7 @@ export class BunProcessRunner extends ProcessRunner {
         stderr: 'pipe',
       });
       this.trackOpen(child);
-      return await resultOf(child, request.timeoutMs);
+      return await resultOf(child, { timeoutMs: request.timeoutMs, killGraceMs: this.killGraceMs });
     } catch (error) {
       return { code: MissingCommandCode, stdout: '', stderr: error instanceof Error ? error.message : String(error) };
     }
@@ -117,12 +118,15 @@ export class BunProcessRunner extends ProcessRunner {
   }
 }
 
-async function resultOf(child: Bun.Subprocess<Bun.SpawnOptions.Writable, 'pipe', 'pipe'>, timeoutMs?: number) {
+async function resultOf(
+  child: Bun.Subprocess<Bun.SpawnOptions.Writable, 'pipe', 'pipe'>,
+  { timeoutMs, killGraceMs }: { timeoutMs?: number; killGraceMs: number }
+) {
   const timers: Timer[] = [];
   try {
     if (timeoutMs) {
       timers.push(setTimeout(() => child.kill(), timeoutMs));
-      timers.push(setTimeout(() => child.kill('SIGKILL'), timeoutMs + KillGraceMs));
+      timers.push(setTimeout(() => child.kill('SIGKILL'), timeoutMs + killGraceMs));
     }
     const cut = new AbortController();
     let silence: Timer | undefined;
