@@ -117,7 +117,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # The tests run favo from source, and a release is published before its smoke
+  # Most tests run favo from source, and a release is published before its smoke
   # test. So this is where a binary that cannot start has to be caught.
   start:
     name: Start favo-${{ matrix.binary }}
@@ -154,6 +154,12 @@ jobs:
         run: |
           chmod +x "dist/favo-${{ matrix.binary }}"
           bash .github/scripts/check-no-autoload.sh "${GITHUB_WORKSPACE}/dist/favo-${{ matrix.binary }}"
+
+      # A pinned prebuilt terminal, because Bun has none on Windows.
+      - name: Check favo opens the comb
+        run: |
+          npm install --prefix .github/scripts --no-save --no-audit --no-fund --ignore-scripts @lydell/node-pty@1.1.0
+          node .github/scripts/open-comb.mjs "dist/favo-${{ matrix.binary }}"
 
       # Without its precompiled code favo still works, only slower, so nothing
       # else would notice that it is missing or was refused on this system.
