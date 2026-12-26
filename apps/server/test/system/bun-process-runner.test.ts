@@ -26,24 +26,19 @@ function script(source: string) {
   return { command: process.execPath, args: ['-e', source] };
 }
 
-function leaving(source: string) {
-  const child = JSON.stringify(['-e', source]);
-  return `const left = Bun.spawn([process.execPath, ...${child}], { stdio: ['ignore', 'inherit', 'inherit'], detached: true });`;
-}
+const LeavingSomething = `const left = Bun.spawn([process.execPath, '-e', 'setTimeout(() => {}, 30_000)'], { stdio: ['ignore', 'inherit', 'inherit'], detached: true });`;
 
 describe('the process runner, on every system', () => {
   it('ends with the command, keeping what it printed, when something it started holds the pipes', async () => {
     const result = await runner.run(
-      script(
-        `${leaving('setTimeout(() => {}, 30_000)')} console.log(left.pid); console.error('careful'); process.exit(3)`
-      )
+      script(`${LeavingSomething} console.log(left.pid); console.error('careful'); process.exit(3)`)
     );
     stopLeftover(result.stdout);
     expect(result).toEqual({ code: 3, stdout: expect.stringMatching(/^\d+\n$/), stderr: 'careful\n' });
   }, 15_000);
   it('ends at its timeout when something the command started holds the pipes', async () => {
     const result = await runner.run({
-      ...script(`${leaving('setTimeout(() => {}, 30_000)')} console.log(left.pid); await left.exited`),
+      ...script(`${LeavingSomething} console.log(left.pid); await left.exited`),
       timeoutMs: 3_000,
     });
     stopLeftover(result.stdout);
@@ -77,12 +72,12 @@ describe.skipIf(process.platform === 'win32')('the process runner', () => {
   }, 15_000);
   it.concurrent('ends at its timeout when the command ignores the request to stop', async () => {
     const script = `trap '' TERM; echo started; while :; do sleep 0.1; done`;
-    const impatient = new BunProcessRunner(process.env, false, 500);
-    const result = await impatient.run({ ...sh(script), timeoutMs: 200 });
+    const result = await runner.run({ ...sh(script), timeoutMs: 200 });
     expect(result).toEqual({ code: 137, stdout: 'started\n', stderr: '' });
   });
-  it.concurrent('lets a slow command that ignores the request to stop finish its answer', async () => {
-    const result = await runner.run({ ...sh(`trap '' TERM; sleep 3; echo done`), timeoutMs: 200 });
+  it.concurrent('lets a command that ignores the request to stop finish within the grace it was given', async () => {
+    const slow = sh(`trap '' TERM; sleep 3; echo done`);
+    const result = await runner.run({ ...slow, timeoutMs: 200, killGraceMs: 10_000 });
     expect(result).toEqual({ code: 0, stdout: 'done\n', stderr: '' });
   });
   it('does not wait after a command that left nothing behind', async () => {

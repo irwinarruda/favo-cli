@@ -9,6 +9,7 @@ import { ShellEnvironment } from '@/modules/system/gateways/shell-environment';
 const Marker = '__FAVO_PATH__';
 const ProbedVariables = ['PATH', ...UpdateVariables];
 const ProbeTimeoutMs = 10_000;
+const ProbeKillGraceMs = 60_000;
 const SavedPathLifetimeMs = 60 * 60_000;
 const StartupFiles = [
   '.profile',
@@ -80,6 +81,7 @@ export class LoginShellEnvironment extends ShellEnvironment {
       command: this.shell.command,
       args: ['-ilc', ShellProbe],
       timeoutMs: ProbeTimeoutMs,
+      killGraceMs: ProbeKillGraceMs,
       isAwayFromTerminal: true,
     });
     const [, ...values] = result.stdout.split(Marker);

@@ -69,6 +69,12 @@ describe('the login shell', () => {
     await newFavo().path();
     expect(processes.calls[0]?.isAwayFromTerminal).toBe(true);
   });
+  it('is not killed before another machine stops waiting, so a slow profile can finish', async () => {
+    const { processes, newFavo } = computer();
+    await newFavo().path();
+    const { timeoutMs = 0, killGraceMs = 0 } = processes.calls[0] ?? {};
+    expect(timeoutMs + killGraceMs).toBeGreaterThan(45_000);
+  });
 });
 
 describe('the PATH the login shell gave last time', () => {

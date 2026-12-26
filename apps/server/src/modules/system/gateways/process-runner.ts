@@ -4,6 +4,7 @@ export type ProcessRequest = {
   env?: Record<string, string | undefined>;
   cwd?: string;
   timeoutMs?: number;
+  killGraceMs?: number;
   stdinFile?: string;
   isAwayFromTerminal?: boolean;
 };
