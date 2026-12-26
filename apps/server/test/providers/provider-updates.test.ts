@@ -375,6 +375,14 @@ describe('a Homebrew cask that macOS holds until Apple vouches for it', () => {
     expect(released).toBeGreaterThanOrEqual(0);
     expect(released).toBeLessThan(lines.indexOf('/opt/homebrew/bin/codex --version'));
   });
+  it('does so when the comb reads versions while another favo updates it', async () => {
+    const server = await codexMidUpdate();
+    await upgradeCodex(server);
+    await server.client.call(listProviderVersions, {});
+    expect(linesOf(server)).toContain(release('bin/codex'));
+    expect(linesOf(server)).toContain(release('codex-path/rg'));
+    expect(linesOf(server)).not.toContain('/opt/homebrew/bin/codex --version');
+  });
   it('leaves a file held when another signer signed it', async () => {
     const server = await codexMidUpdate();
     await upgradeCodex(server);
