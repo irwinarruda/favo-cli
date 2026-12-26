@@ -6,6 +6,8 @@
 
 - `favo list` and `favo machine list` show each machine as soon as it and the ones above it have answered, so a machine that is asleep or switched off no longer keeps the screen empty. The order stays the same, and `--json` still prints once at the end.
 - For a machine where the connection attempt itself timed out, `favo list --json` and `favo machine list --json` now also say `"hasConnectTimedOut": true`.
+- With the hooks installed, an Antigravity conversation counts as used when you send a message, not at every step of the answer. `favo resume` and the age shown next to a thread follow that, so with two conversations in one folder it opens the one you wrote to last.
+- In Antigravity older than 1.5.22, `favo resume` may now stay on a subagent's conversation until you send your next message, because favo cannot tell the two apart there. Update Antigravity to avoid it.
 
 ### Fixed
 
@@ -15,6 +17,8 @@
 - `clear` now clears the screen in a Windows command prompt opened with `S`.
 - When the connection to another machine drops silently, for example after a Wi-Fi change, the next thing you do there usually reconnects in about 5 seconds instead of freezing for 45, and starting a provider on a machine that never picks up the connection stops with the reason after about 8 seconds instead of over two minutes.
 - A machine whose shell profile starts a program in the background no longer ends in "did not answer" after 45 seconds, and `favo list` typed in an ssh session there no longer hangs. favo now stops waiting shortly after a command ends or reaches its time limit, even when that command left something running. Update favo on each machine that has the problem, because the wait happens there.
+- With the hooks installed, Antigravity no longer waits for favo before every step of a turn, only before the first, so a turn with ten tool calls waits about a second less. `favo update` refreshes the hook you have; if you update favo another way, run `favo sync` once. Codex will not ask you to trust its hook again.
+- `favo resume` no longer picks a subagent's conversation over your own in Antigravity 1.5.22 or newer.
 - Keys answer right away while favo counts the tokens of a large OpenCode history. Each one took about a fifth of a second until the count ended.
 
 ## [0.21.0] - 2026-12-25
