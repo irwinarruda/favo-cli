@@ -16,6 +16,7 @@ import { UsagePage } from '@favo/domain/usage/usage-view';
 import { computeFrom } from '@/libs/zustand';
 import type { Machine } from '@/modules/comb/app/entities/Machine';
 import { MachinePresence } from '@/modules/comb/app/enums/MachinePresence';
+import { accountsKeyOf } from '@/modules/usage/parsers/accountsKey';
 import { container } from '@/shared/container';
 import type { ServiceCreator } from '@/shared/stores/app';
 
@@ -60,7 +61,7 @@ export const createTokensService: ServiceCreator<TokensService> = (set, get) => 
     (state) =>
       [
         state.machines,
-        state.accounts,
+        accountsKeyOf(state.accounts),
         state.machineTokens,
         state.tokenPrices,
         state.usageFilter,

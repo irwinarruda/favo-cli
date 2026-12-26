@@ -10,6 +10,7 @@ description: Always load when creating or changing OpenTUI React views in apps/c
 
 - A screen is a folder with `index.tsx`; private components are siblings. Promote to `shared/components` only when another screen uses it and it has no domain meaning. A view two screens of one module share, with domain meaning, goes in that module's `components/`.
 - Select narrowly: `useApp((state) => state.selectedSeat)`. Never the whole store, never `getState()` in a component.
+- `AccountCell` and `SeatRow` are memoized, so one answer redraws one row. They repaint only for a new entity or their own `useApp` value: change an entity through its `with*` methods, never in place, and give `memo` no comparison of its own.
 - Handlers are `on{Name}{Event}`. Wrap at the binding site: `onMouseDown={error.handle(onSeatClick)}`.
 - Component order: variables, computed values, functions, effects, then a blank line and `return`. No empty lines inside JSX.
 - `{condition && <X />}` with a real boolean; a ternary only when both sides render.

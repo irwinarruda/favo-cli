@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- The comb no longer freezes for several seconds while a very large fleet loads, around 400 seats. Each answer now redraws only its own row, so a smaller fleet uses less CPU while it loads too.
 - A shell opened with `S` on another machine no longer garbles what you type, and `clear` works there, when your terminal is one that machine has never heard of, such as Ghostty or Kitty. favo now introduces it as `xterm-256color`, which every machine knows.
 - `clear` now clears the screen in a Windows command prompt opened with `S`.
 - When the connection to another machine drops silently, for example after a Wi-Fi change, the next thing you do there usually reconnects in about 5 seconds instead of freezing for 45, and starting a provider on a machine that never picks up the connection stops with the reason after about 8 seconds instead of over two minutes.
