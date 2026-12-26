@@ -186,6 +186,15 @@ describe('a connection that went quiet', () => {
     expect(await Promise.all([first, second])).toMatchObject([{ id: 7 }, { id: 8 }]);
     expect(ssh.opened).toBe(2);
   });
+  it('is opened once more when the new one ends before it takes over', async () => {
+    const { backends, ssh, link } = await droppedAfterOneReply();
+    link.isDropped = true;
+    const waiting = backends.request(unixBox, create);
+    while (ssh.stoppedSharing.length === 0) await Bun.sleep(0);
+    ssh.exit({ code: 255, stderr: '' }, 2);
+    expect(await waiting).toEqual({ id: 7, ok: true, result: {} });
+    expect(ssh.sharing).toEqual([true, false, true]);
+  });
   it('is not opened again when favo closes it during the replacement', async () => {
     const { backends, ssh, link } = await droppedAfterOneReply();
     link.isDropped = true;
@@ -289,7 +298,7 @@ describe('a connection that is slow, not dead', () => {
     const ssh: ReplyingSsh = new ReplyingSsh((request) => {
       const answer = JSON.stringify({ id: request.id, ok: true, result: {} });
       if (!link.isSlow) return answer;
-      if (ssh.opened === 1) link.answerLate = () => ssh.say(answer, 1);
+      if (ssh.opened === 1 || request.method === create.method) link.answerLate = () => ssh.say(answer, 1);
       return undefined;
     });
     const backends = new SshRemoteBackends(ssh, requestTimeoutMs, 2_000, 5, probeTimeoutMs);
@@ -314,6 +323,17 @@ describe('a connection that is slow, not dead', () => {
     await backends.request(unixBox, create);
     expect({ opened: ssh.opened, killed: ssh.killed }).toEqual({ opened: 2, killed: 1 });
     expect(ssh.stoppedSharing).toEqual([]);
+  });
+  it('keeps the request it is working on when the new one fails late', async () => {
+    const { backends, ssh, link } = await slowAfterOneReply();
+    const waiting = backends.request(unixBox, create).catch((error) => error);
+    await openedTimes(ssh, 2);
+    link.answerLate();
+    await Bun.sleep(5);
+    ssh.exit(offline, 2);
+    await Bun.sleep(5);
+    link.answerLate();
+    expect(await waiting).toEqual({ id: 7, ok: true, result: {} });
   });
   it('is waited for when only the login it shares gets in, and that login is left alone', async () => {
     const { backends, ssh, link } = await slowAfterOneReply();

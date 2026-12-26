@@ -86,7 +86,7 @@ export class SshRemoteBackends extends RemoteBackends {
     const replacement = this.openConnection(machine, { isShared: false });
     connection.replacement = replacement;
     const newAnswer = this.send(machine, replacement, request, this.requestTimeoutMs).catch((error) => {
-      if (isOutOfReach(replacement)) rejectPending(connection, error);
+      if (connection.replacement === replacement && isOutOfReach(replacement)) rejectPending(connection, error);
       throw error;
     });
     const first = await Promise.any([
@@ -109,7 +109,8 @@ export class SshRemoteBackends extends RemoteBackends {
     rejectPending(connection, new DomainError(DomainErrorCode.machineUnreachable, `${machine.name} did not answer.`));
     if (code === 0) connection.process.end();
     else connection.process.kill();
-    this.connections.set(machine.id, replacement);
+    if (replacement.exit) this.connections.delete(machine.id);
+    else this.connections.set(machine.id, replacement);
   }
 
   private send(machine: Machine, connection: Connection, request: RpcRequest, timeoutMs: number) {
