@@ -74,7 +74,8 @@ export class ProviderUpdatesService {
   }
 
   async versions(provider?: ProviderId) {
-    const views = await Promise.all(this.chosen(provider).map((id) => this.versionOf(id)));
+    const isFollowing = provider === undefined;
+    const views = await Promise.all(this.chosen(provider).map((id) => this.versionOf(id, isFollowing)));
     return views.filter((view) => view !== undefined);
   }
 
@@ -124,7 +125,7 @@ export class ProviderUpdatesService {
     return {
       provider,
       label: spec.label,
-      version: install.version,
+      version: await this.versionAt(install),
       installedWith: install.installedWith,
       otherCopies: await this.otherCopies(spec.executable, realPath),
       runningAccounts: await this.runningNames(provider),
@@ -133,19 +134,17 @@ export class ProviderUpdatesService {
     };
   }
 
-  private async versionOf(provider: ProviderId): Promise<ProviderVersionView | undefined> {
+  private async versionOf(provider: ProviderId, isFollowing: boolean): Promise<ProviderVersionView | undefined> {
     const saved = await this.updates.last(provider);
     const isUpdaterAlive = saved?.pid !== undefined && this.processes.isAlive(saved.pid);
     if (saved?.signedInstall && isUpdaterAlive) await this.carryApproval(provider, saved.signedInstall);
     const install = await this.installOf(provider);
     const { label } = Providers[provider];
     const lastUpdate = saved && settledRecordOf(saved, isUpdaterAlive);
-    if (!install) {
-      return lastUpdate?.state === UpdateState.updating
-        ? { provider, label, installedWith: ReplacedLabel, lastUpdate }
-        : undefined;
-    }
-    return { provider, label, version: install.version, installedWith: install.installedWith, lastUpdate };
+    const isUpdating = lastUpdate?.state === UpdateState.updating;
+    if (!install) return isUpdating ? { provider, label, installedWith: ReplacedLabel, lastUpdate } : undefined;
+    const version = isFollowing && isUpdating ? lastUpdate.from : await this.versionAt(install);
+    return { provider, label, version, installedWith: install.installedWith, lastUpdate };
   }
 
   private async installOf(provider: ProviderId) {
@@ -154,10 +153,14 @@ export class ProviderUpdatesService {
     const spec = Providers[provider];
     const realPath = await this.fileSystem.realPath(binary);
     const source = await this.sourceFor(spec, realPath);
+    const installedWith = source ? installLabelOf(source) : `own install at ${realPath}`;
+    return { spec, binary, realPath, source, installedWith };
+  }
+
+  private async versionAt({ binary, source }: { binary: string; source?: InstallSource }) {
     const env = await this.environmentOf(source);
     const check = await this.processes.run({ command: binary, args: ['--version'], env, timeoutMs: CheckTimeoutMs });
-    const installedWith = source ? installLabelOf(source) : `own install at ${realPath}`;
-    return { spec, binary, realPath, source, version: versionFrom(check.stdout), installedWith };
+    return versionFrom(check.stdout);
   }
 
   private async caskFolder(provider: ProviderId) {
