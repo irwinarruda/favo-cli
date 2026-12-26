@@ -249,7 +249,7 @@ describe('token logs on disk', () => {
       while (performance.now() - startedAt < 2);
     });
     expect(rowsRead).toBe(rows.length);
-    expect(rowsReadWhenShown).toBeLessThanOrEqual(10);
+    expect(rowsReadWhenShown).toBeLessThanOrEqual(5);
   });
   it('reads the numbers of OpenCode from both of its tables, and none of its text', async () => {
     const path = `${realRoot}/opencode/opencode.db`;
