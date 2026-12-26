@@ -1,0 +1,10 @@
+{
+  "name": "@favo/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun src/index.html",
+    "build": "bun scripts/build.ts"
+  }
+}

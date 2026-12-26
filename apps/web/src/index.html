@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en" data-neutral="sand">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>favo: every AI subscription you have, on every computer you own</title>
+    <meta name="description" content="favo runs Claude Code, Codex, Antigravity CLI and OpenCode under as many accounts as you have, at the same time, on all your machines. No more logging in and out." />
+    <link rel="canonical" href="https://favo.irwinarruda.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://favo.irwinarruda.com/" />
+    <meta property="og:title" content="favo" />
+    <meta property="og:description" content="Every AI subscription you have, on every computer you own." />
+    <meta property="og:image" content="https://favo.irwinarruda.com/social.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#14110B" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F4EBD5" media="(prefers-color-scheme: light)" />
+    <script>
+      const saved = /(?:^|; )theme=(dark|light)/.exec(document.cookie);
+      if (saved) document.documentElement.dataset.theme = saved[1];
+    </script>
+    <link rel="icon" type="image/svg+xml" href="../../../docs/assets/icon.svg" />
+    <link rel="stylesheet" href="./favo.css" />
+    <link rel="stylesheet" href="./page.css" />
+    <script type="module" src="./page.ts"></script>
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="frame">
+        <a class="home" href="#top" aria-label="favo, back to the top">
+          <img class="when-dark" src="../../../docs/assets/logo-dark.svg" alt="" height="22" />
+          <img class="when-light" src="../../../docs/assets/logo-light.svg" alt="" height="22" />
+        </a>
+        <nav aria-label="Sections">
+          <a href="#accounts">Accounts</a>
+          <a href="#machines">Machines</a>
+          <a href="#usage">Usage</a>
+          <a href="#updates">Updates</a>
+        </nav>
+        <div class="preferences">
+          <a class="quiet" href="https://github.com/irwinarruda/favo-cli">GitHub</a>
+          <span role="group" aria-label="Theme">
+            <button type="button" data-choose-theme="dark" aria-pressed="false">Dark</button>
+            <button type="button" data-choose-theme="light" aria-pressed="false">Light</button>
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero frame">
+        <div class="pair">
+          <div>
+            <h1>Every AI subscription you have, on every computer you own</h1>
+            <p class="lead">
+              favo runs Claude Code, Codex, Antigravity CLI and OpenCode under as many accounts as you have, at the same
+              time, on all your machines. No more logging in and out.
+            </p>
+          </div>
+
+          <div class="install" id="install">
+            <fieldset>
+              <legend class="unseen">Install with</legend>
+              <label><input type="radio" name="with" id="with-shell" checked /><span>macOS and Linux</span></label>
+              <label><input type="radio" name="with" id="with-windows" /><span>Windows</span></label>
+              <label><input type="radio" name="with" id="with-homebrew" /><span>Homebrew</span></label>
+              <label><input type="radio" name="with" id="with-npm" /><span>npm</span></label>
+            </fieldset>
+
+            <div class="ways">
+              <div class="way" data-way="shell">
+                <div class="command">
+                  <code><b>curl</b> -fsSL https://favo.irwinarruda.com/<wbr />install.sh | <b>bash</b></code>
+                  <button type="button" class="primary" data-copy>Copy</button>
+                </div>
+                <p>
+                  Needs only <code>curl</code> and <code>gzip</code>. Apple Silicon, Intel, and Linux on x64 or arm64 with
+                  glibc. <a href="/install.sh">Read the script</a>
+                </p>
+              </div>
+              <div class="way" data-way="windows">
+                <div class="command">
+                  <code><b>irm</b> https://favo.irwinarruda.com/<wbr />install.ps1 | <b>iex</b></code>
+                  <button type="button" class="primary" data-copy>Copy</button>
+                </div>
+                <p>
+                  Run it in PowerShell, on Windows x64. It needs nothing else and no administrator.
+                  <a href="/install.ps1">Read the script</a>
+                </p>
+              </div>
+              <div class="way" data-way="homebrew">
+                <div class="command">
+                  <code><b>brew</b> install irwinarruda/tap/favo-cli</code>
+                  <button type="button" class="primary" data-copy>Copy</button>
+                </div>
+                <p>On macOS and Linux. The formula is <code>favo-cli</code>, and the command is <code>favo</code>.</p>
+              </div>
+              <div class="way" data-way="npm">
+                <div class="command">
+                  <code><b>npm</b> install --global favo-cli</code>
+                  <button type="button" class="primary" data-copy>Copy</button>
+                </div>
+                <p>
+                  Needs Node 20.11 or newer. To try it without installing: <code>npx favo-cli</code>. The
+                  <code>favo</code> package on npm is someone else's.
+                </p>
+              </div>
+            </div>
+            <p class="unseen" role="status" data-copied></p>
+          </div>
+        </div>
+
+        <img class="screen when-dark" src="../../../docs/assets/favo-honey.png" width="1177" height="832" alt="favo showing four machines, six accounts and their logins in one terminal view" />
+        <img class="screen when-light" src="../../../docs/assets/favo-wax.png" width="1177" height="832" alt="favo showing four machines, six accounts and their logins in one terminal view" />
+      </section>
+
+      <section class="frame" id="accounts">
+        <div class="pair">
+          <div>
+            <h2>Every account, signed in, at once</h2>
+            <p>
+              There is nothing to switch. Each account lives in its own cell, so a work session and a personal session
+              run side by side, and neither signs the other out.
+            </p>
+            <p>
+              Your <code>personal</code> account is the setup you have today, untouched. Every other one gets its own
+              folder, and favo starts the official CLI pointed at it.
+            </p>
+          </div>
+          <pre><code><b>favo</b> add work            <i># a new cell</i>
+<b>favo</b> login claude work   <i># Claude's own login</i>
+
+<b>favo</b> claude work         <i># Claude Code as work</i>
+<b>favo</b> claude personal     <i># as personal, next tab</i>
+<b>favo</b> codex client        <i># Codex as a client</i></code></pre>
+        </div>
+
+        <div class="pair note">
+          <h3>Your setup, written once</h3>
+          <p>
+            Skills, instructions, hooks and settings are linked into every account from your normal config folders. Edit a
+            skill once and every account sees it. Logins and threads stay sealed in their cell.
+          </p>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Provider</th>
+              <th scope="col">Private to each account</th>
+              <th scope="col">Shared by all of them</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Claude Code</th>
+              <td data-label="Private">login, threads, history</td>
+              <td data-label="Shared">CLAUDE.md, settings, skills, agents, commands, hooks, plugins, keybindings</td>
+            </tr>
+            <tr>
+              <th scope="row">Codex</th>
+              <td data-label="Private">login, threads, history</td>
+              <td data-label="Shared">AGENTS.md, config.toml, hooks.json, skills, agents, rules, prompts</td>
+            </tr>
+            <tr>
+              <th scope="row">Antigravity CLI</th>
+              <td data-label="Private">login, conversations, settings.json</td>
+              <td data-label="Shared">GEMINI.md, .gemini/config, skills, plugins</td>
+            </tr>
+            <tr>
+              <th scope="row">OpenCode</th>
+              <td data-label="Private">logins, threads</td>
+              <td data-label="Shared">all of its config</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="pair note">
+          <h3>Your tokens stay where they are</h3>
+          <p>
+            favo is not a proxy, and it never pools or rotates accounts. Logins run each provider's own command, your
+            requests go straight from that CLI to its provider, and favo never reads a login token. There is no telemetry.
+          </p>
+        </div>
+      </section>
+
+      <section class="frame" id="machines">
+        <div class="pair">
+          <div>
+            <h2>Your other computers, in the same view</h2>
+            <p>
+              Add a machine once. favo installs itself there, and from then on you can launch, sign in and add accounts
+              on it from where you are. It works over ssh or Tailscale, with no ports, tunnels or daemons.
+            </p>
+          <pre><code><b>favo</b> machine discover        <i># on ssh and Tailscale</i>
+<b>favo</b> machine add bee@devbox  <i># connect and install</i>
+
+<b>favo</b> --machine devbox claude work</code></pre>
+          </div>
+          <img class="screen" loading="lazy" src="../../../docs/assets/favo-remote.png" width="1177" height="832" alt="favo's folder picker browsing folders on a remote machine called devbox" />
+        </div>
+      </section>
+
+      <section class="frame" id="usage">
+        <div class="pair">
+          <div>
+            <h2>What you have left, and what you used</h2>
+            <p>
+              See the limits of every seat on every machine, and when each comes back. Then the tokens those seats used,
+              by provider, account, machine and model, or the same in dollars at API list prices.
+            </p>
+            <p>favo counts from the logs your providers already keep, and reads only the numbers.</p>
+          <pre><code><b>favo</b> usage                  <i># what is left</i>
+<b>favo</b> usage --tokens         <i># what you used</i>
+<b>favo</b> usage --cost --days 7  <i># in dollars</i></code></pre>
+          </div>
+          <img class="screen" loading="lazy" src="../../../docs/assets/favo-usage-tokens.png" width="1177" height="832" alt="favo's Usage screen on the Tokens page, showing 12.4 billion tokens over 30 days split by provider, account, machine and model" />
+        </div>
+      </section>
+
+      <section class="frame" id="updates">
+        <div class="pair">
+          <div>
+            <h2>One command updates every machine</h2>
+            <p>
+              <code>favo update</code> updates favo here, then on every other machine at the same time. Add
+              <code>--providers</code> and it updates the provider CLIs too.
+            </p>
+            <p>
+              It uses whatever installed favo: Homebrew, npm, or the install script's own download from GitHub Releases,
+              checked against its published SHA-256 before it replaces anything.
+            </p>
+          <pre><code><b>favo</b> update              <i># favo, everywhere</i>
+<b>favo</b> update --providers  <i># and the provider CLIs</i></code></pre>
+          </div>
+          <img class="screen" loading="lazy" src="../../../docs/assets/favo-update.png" width="1177" height="832" alt="favo marking two machines as running an older favo, with a key to update them all" />
+        </div>
+
+        <div class="pair note">
+          <h3>A version of your choice</h3>
+          <p>
+            The install scripts take the newest release unless you name one. From any version after 0.22.0, a later
+            <code>favo update</code> moves on to the newest again.
+          </p>
+        </div>
+        <pre><code><i># macOS and Linux</i>
+<b>curl</b> -fsSL https://favo.irwinarruda.com/<wbr />install.sh | FAVO_VERSION=0.22.0 <b>bash</b>
+
+<i># Windows, in PowerShell</i>
+$env:FAVO_VERSION = '0.22.0'; <b>irm</b> https://favo.irwinarruda.com/<wbr />install.ps1 | <b>iex</b></code></pre>
+      </section>
+    </main>
+
+    <footer>
+      <div class="frame colophon">
+        <p>
+          <i>favo</i> means honeycomb in Portuguese and Italian. Made by
+          <a href="https://www.irwinarruda.com">Irwin Arruda</a>, under the MIT license.
+        </p>
+        <p>
+          <a href="https://github.com/irwinarruda/favo-cli#readme">Documentation</a>
+          <a href="https://github.com/irwinarruda/favo-cli/releases">Releases</a>
+          <a href="https://github.com/irwinarruda/favo-cli/issues">Issues</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

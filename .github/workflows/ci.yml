@@ -47,6 +47,11 @@ jobs:
       - name: Audit dependencies
         run: bun audit
 
+      # Vercel builds this on every push to main, so a site that does not build
+      # has to be caught before it gets there.
+      - name: Build the website
+        run: bun run build:web
+
   # favo drives other programs, their terminals and their home folders, and
   # each of those is done differently on each platform. Running the suite
   # everywhere it ships keeps a change that only works on the machine it was

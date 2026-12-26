@@ -8,6 +8,9 @@ import { ReleaseAssets } from '@/modules/machines/gateways/release-assets';
 import { renameOver } from '@/modules/system/utils/rename-over';
 
 const ReleaseBaseUrl = 'https://github.com/irwinarruda/favo-cli/releases/download';
+const DownloadFolder = /\/download$/;
+const TrailingSlashes = /\/+$/;
+const LatestTag = /\/tag\/v(\d+\.\d+\.\d+)$/;
 const ChecksumsFile = 'SHA256SUMS';
 const ChecksumLine = /^([0-9a-fA-F]{64}) {2}(.+)$/;
 const ChecksumsTimeoutMs = 30_000;
@@ -16,11 +19,29 @@ const NotFoundStatus = 404;
 const ExecutableMode = 0o755;
 
 export class GithubReleaseAssets extends ReleaseAssets {
+  private readonly baseUrl: string;
+
   constructor(
-    private readonly baseUrl = ReleaseBaseUrl,
+    baseUrl = ReleaseBaseUrl,
     private readonly assetTimeoutMs = AssetTimeoutMs
   ) {
     super();
+    this.baseUrl = baseUrl.replace(TrailingSlashes, '');
+  }
+
+  async latestVersion() {
+    try {
+      const response = await fetch(this.baseUrl.replace(DownloadFolder, '/latest'), {
+        method: 'HEAD',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(ChecksumsTimeoutMs),
+      });
+      const version = LatestTag.exec(response.headers.get('location') ?? '')?.[1];
+      if (!version) throw new Error(`the server answered ${response.status} and named no version`);
+      return version;
+    } catch (error) {
+      throw new DomainError(DomainErrorCode.assetMissing, `Could not find the newest favo: ${reasonOf(error)}`);
+    }
   }
 
   async find(assetName: string, version: string) {

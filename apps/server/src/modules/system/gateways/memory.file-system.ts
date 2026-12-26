@@ -72,6 +72,10 @@ export class MemoryFileSystem extends FileSystem {
     }
   }
 
+  async replaceProgram(from: string, to: string) {
+    await this.move(from, to);
+  }
+
   async readText(path: string): Promise<string | undefined> {
     const resolved = this.resolve(normalize(path));
     const node = this.nodes.get(resolved);

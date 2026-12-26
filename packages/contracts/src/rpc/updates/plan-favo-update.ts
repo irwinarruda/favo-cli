@@ -6,6 +6,7 @@ export const FavoUpdatePlan = z.strictObject({
   version: z.string(),
   installedWith: z.string().optional(),
   heldBack: z.string().optional(),
+  isStandalone: z.boolean().optional(),
   upgrade: TerminalPlan.optional(),
   restart: TerminalPlan.optional(),
 });

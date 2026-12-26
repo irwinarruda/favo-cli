@@ -81,6 +81,10 @@ export function machineNameFromTarget(target: string) {
   return host.split('.')[0]!.toLowerCase();
 }
 
+export function assetNameOn(platform: string, arch: string) {
+  return platform === 'win32' ? WindowsAsset : `favo-${platform}-${arch}`;
+}
+
 export function assetNameFor(uname: string) {
   const [system, machine] = uname.trim().split(/\s+/);
   const os = system === 'Darwin' ? 'darwin' : system === 'Linux' ? 'linux' : undefined;

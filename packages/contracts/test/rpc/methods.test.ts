@@ -32,6 +32,7 @@ import { listProviderVersions } from '#contracts/rpc/updates/list-provider-versi
 import { planFavoUpdate } from '#contracts/rpc/updates/plan-favo-update';
 import { planUpdate } from '#contracts/rpc/updates/plan-update';
 import { recordProviderUpdate } from '#contracts/rpc/updates/record-provider-update';
+import { replaceFavo } from '#contracts/rpc/updates/replace-favo';
 import { startProviderUpdates } from '#contracts/rpc/updates/start-provider-updates';
 import { keepTokenUsage } from '#contracts/rpc/usage/keep-token-usage';
 import { readKeptTokenUsage } from '#contracts/rpc/usage/read-kept-token-usage';
@@ -415,6 +416,13 @@ describe('updates', () => {
     expect(planUpdate.routing).toBe('hub');
     expect(planUpdate.params.safeParse({ machineId: 'devbox' }).success).toBe(true);
     expect(planUpdate.params.safeParse({ machine: 'devbox' }).success).toBe(false);
+  });
+  it('replace only the favo you talk to, and say the version it ended on', () => {
+    expect(replaceFavo.routing).toBe('hub');
+    expect(replaceFavo.params.safeParse({}).success).toBe(true);
+    expect(replaceFavo.params.safeParse({ version: '0.5.0' }).success).toBe(false);
+    expect(replaceFavo.result.safeParse({ version: '0.5.0' }).success).toBe(true);
+    expect(replaceFavo.result.safeParse({}).success).toBe(false);
   });
   it('show the installed version of each provider on the machine that has it', () => {
     const version = { provider: 'claude', label: 'Claude Code', version: '2.1.316', installedWith: 'npm in /usr' };

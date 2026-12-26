@@ -10,6 +10,7 @@ export abstract class FileSystem {
   abstract link(target: string, path: string): Promise<void>;
   abstract unlink(path: string): Promise<void>;
   abstract move(from: string, to: string): Promise<void>;
+  abstract replaceProgram(from: string, to: string): Promise<void>;
   abstract readText(path: string): Promise<string | undefined>;
   abstract readHead(path: string, bytes: number): Promise<string | undefined>;
   abstract replaceText(path: string, text: string): Promise<void>;
