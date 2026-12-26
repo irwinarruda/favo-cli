@@ -227,7 +227,7 @@ Run `favo hooks uninstall` first, so no hook stays behind in your provider confi
 | Linux   | x64 and arm64, glibc (not Alpine or musl) |
 | Windows | x64                                       |
 
-The npm package is a small launcher with no dependencies and no install scripts. The first run downloads the right binary, 32 to 48 MB depending on your system, from [GitHub Releases](https://github.com/irwinarruda/favo-cli/releases) and checks it against the hashes published in the npm package. After that, favo starts with no network. Homebrew installs the same binary directly, with no launcher and no Node.
+The npm package is a small launcher with no dependencies and no install scripts. The first run downloads the right binary, 32 to 44 MB depending on your system, from [GitHub Releases](https://github.com/irwinarruda/favo-cli/releases) and checks it against the hashes published in the npm package. After that, favo starts with no network. Homebrew installs the same binary directly, with no launcher and no Node.
 
 To update, run `favo update`. It updates favo here, then on every other machine. `favo update --providers` does that too, then updates the provider CLIs everywhere. favo marks a machine on an older version as `older favo` and keeps it working until you do. favo 0.4.0 and earlier have no such command, so update those once by hand: `npm install --global favo-cli@latest`, or `brew update` and then `brew upgrade favo-cli`.
 
