@@ -22,6 +22,35 @@ function stopLeftover(stdout: string) {
   if (pid > 0) process.kill(pid);
 }
 
+function script(source: string) {
+  return { command: process.execPath, args: ['-e', source] };
+}
+
+const LeavingSomething = `const left = Bun.spawn([process.execPath, '-e', 'setTimeout(() => {}, 30_000)'], { stdio: ['ignore', 'inherit', 'inherit'], detached: true });`;
+
+describe('the process runner, on every system', () => {
+  it('ends with the command, keeping what it printed, when something it started holds the pipes', async () => {
+    const result = await runner.run(
+      script(`${LeavingSomething} console.log(left.pid); console.error('careful'); process.exit(3)`)
+    );
+    stopLeftover(result.stdout);
+    expect(result).toEqual({ code: 3, stdout: expect.stringMatching(/^\d+\n$/), stderr: 'careful\n' });
+  }, 15_000);
+  it('ends at its timeout when something the command started holds the pipes', async () => {
+    const result = await runner.run({
+      ...script(`${LeavingSomething} console.log(left.pid); await left.exited`),
+      timeoutMs: 3_000,
+    });
+    stopLeftover(result.stdout);
+    expect(result).toEqual({ code: expect.any(Number), stdout: expect.stringMatching(/^\d+\n$/), stderr: '' });
+    expect(result.code).not.toBe(0);
+  }, 15_000);
+  it('gives a command without a timeout all the time it takes', async () => {
+    const result = await runner.run(script(`await Bun.sleep(1_500); console.log('done')`));
+    expect(result).toEqual({ code: 0, stdout: 'done\n', stderr: '' });
+  }, 15_000);
+});
+
 describe.skipIf(process.platform === 'win32')('the process runner', () => {
   it('keeps a bounded tail of what a command prints', async () => {
     const bytes = MaximumLineBytes + 1024;
@@ -32,11 +61,6 @@ describe.skipIf(process.platform === 'win32')('the process runner', () => {
     expect(result.stderr).toHaveLength(64 * 1024);
     expect(result.code).toBe(0);
   });
-  it.concurrent('ends with the command, keeping what it printed, when something it started holds the pipes', async () => {
-    const result = await runner.run(sh('sleep 30 & echo $!; echo hi; echo careful >&2; exit 3'));
-    stopLeftover(result.stdout);
-    expect(result).toEqual({ code: 3, stdout: expect.stringMatching(/^\d+\nhi\n$/), stderr: 'careful\n' });
-  });
   it.concurrent('keeps reading after the command ended for as long as text arrives', async () => {
     const result = await runner.run(sh('(for i in 1 2 3; do sleep 0.5; echo $i; done) & echo early'));
     expect(result).toEqual({ code: 0, stdout: 'early\n1\n2\n3\n', stderr: '' });
@@ -46,18 +70,14 @@ describe.skipIf(process.platform === 'win32')('the process runner', () => {
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('tick\n');
   }, 15_000);
-  it.concurrent('ends at its timeout when something the command started holds the pipes', async () => {
-    const result = await runner.run({ ...sh('sleep 30 & echo $!; wait'), timeoutMs: 200 });
-    stopLeftover(result.stdout);
-    expect(result.code).toBe(143);
-  });
   it.concurrent('ends at its timeout when the command ignores the request to stop', async () => {
     const script = `trap '' TERM; echo started; while :; do sleep 0.1; done`;
     const result = await runner.run({ ...sh(script), timeoutMs: 200 });
     expect(result).toEqual({ code: 137, stdout: 'started\n', stderr: '' });
   });
-  it.concurrent('gives a command without a timeout all the time it takes', async () => {
-    const result = await runner.run(sh('sleep 1.5; echo done'));
+  it.concurrent('lets a command that ignores the request to stop finish within the grace it was given', async () => {
+    const slow = sh(`trap '' TERM; sleep 3; echo done`);
+    const result = await runner.run({ ...slow, timeoutMs: 200, killGraceMs: 10_000 });
     expect(result).toEqual({ code: 0, stdout: 'done\n', stderr: '' });
   });
   it('does not wait after a command that left nothing behind', async () => {

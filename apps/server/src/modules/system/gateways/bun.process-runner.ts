@@ -31,7 +31,7 @@ export class BunProcessRunner extends ProcessRunner {
         stderr: 'pipe',
       });
       this.trackOpen(child);
-      return await resultOf(child, request.timeoutMs);
+      return await resultOf(child, request);
     } catch (error) {
       return { code: MissingCommandCode, stdout: '', stderr: error instanceof Error ? error.message : String(error) };
     }
@@ -117,12 +117,15 @@ export class BunProcessRunner extends ProcessRunner {
   }
 }
 
-async function resultOf(child: Bun.Subprocess<Bun.SpawnOptions.Writable, 'pipe', 'pipe'>, timeoutMs?: number) {
+async function resultOf(
+  child: Bun.Subprocess<Bun.SpawnOptions.Writable, 'pipe', 'pipe'>,
+  { timeoutMs, killGraceMs = KillGraceMs }: ProcessRequest
+) {
   const timers: Timer[] = [];
   try {
     if (timeoutMs) {
       timers.push(setTimeout(() => child.kill(), timeoutMs));
-      timers.push(setTimeout(() => child.kill('SIGKILL'), timeoutMs + KillGraceMs));
+      timers.push(setTimeout(() => child.kill('SIGKILL'), timeoutMs + killGraceMs));
     }
     const cut = new AbortController();
     let silence: Timer | undefined;
