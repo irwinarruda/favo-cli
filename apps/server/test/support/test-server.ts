@@ -30,14 +30,26 @@ type TestServerOptions = {
   installed?: string[];
   binary?: string;
   shellVariables?: Record<string, string>;
+  refreshedPath?: string;
 };
 
 class FixedShellEnvironment extends InheritedShellEnvironment {
+  refreshes = 0;
+
   constructor(
     path: string,
-    private readonly fixed: Record<string, string>
+    private readonly fixed: Record<string, string>,
+    private readonly refreshedPath = path
   ) {
     super(path);
+  }
+
+  override async path() {
+    return this.refreshes > 0 ? this.refreshedPath : super.path();
+  }
+
+  override async refresh() {
+    this.refreshes++;
   }
 
   override async variables() {
@@ -63,12 +75,13 @@ export function createTestServer(options: TestServerOptions = {}) {
   const tokenLogs = new MemoryTokenLogs();
   const priceSource = new ScriptedPriceSource();
   const clock = new FixedClock();
+  const shell = new FixedShellEnvironment('/usr/bin:/bin', options.shellVariables ?? {}, options.refreshedPath);
   const paths = favoPathsOf({ home: Home, isWindows: options.isWindows ?? false });
   const server = createServer(
     {
       fileSystem,
       processes,
-      shell: new FixedShellEnvironment('/usr/bin:/bin', options.shellVariables ?? {}),
+      shell,
       clock,
       clis,
       ssh,
@@ -108,6 +121,7 @@ export function createTestServer(options: TestServerOptions = {}) {
     tokenLogs,
     priceSource,
     clock,
+    shell,
     paths,
   };
 }

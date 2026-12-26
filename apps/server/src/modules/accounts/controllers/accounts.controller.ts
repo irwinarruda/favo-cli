@@ -4,6 +4,7 @@ import { listAccounts } from '@favo/contracts/rpc/accounts/list-accounts';
 import { listHiddenProviders } from '@favo/contracts/rpc/accounts/list-hidden-providers';
 import { removeAccount } from '@favo/contracts/rpc/accounts/remove-account';
 import { renameAccount } from '@favo/contracts/rpc/accounts/rename-account';
+import { resolveAccount } from '@favo/contracts/rpc/accounts/resolve-account';
 import { setHiddenProviders } from '@favo/contracts/rpc/accounts/set-hidden-providers';
 import { installHooks } from '@favo/contracts/rpc/hooks/install-hooks';
 import { listHooks } from '@favo/contracts/rpc/hooks/list-hooks';
@@ -30,6 +31,7 @@ export function registerAccountsController(
   hooks: HooksService
 ) {
   router.handle(listAccounts, () => accounts.list());
+  router.handle(resolveAccount, async ({ displayName }) => ({ account: await accounts.resolve(displayName) }));
   router.handle(createAccount, ({ name }) => accounts.create(name));
   router.handle(renameAccount, ({ name, newName }) => accounts.rename(name, newName));
   router.handle(removeAccount, ({ name }) => accounts.remove(name));

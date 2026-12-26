@@ -63,6 +63,7 @@ export class ProviderUpdatesService {
   ) {}
 
   async list(provider?: ProviderId) {
+    await this.shell.refresh();
     const views = await Promise.all(this.chosen(provider).map((id) => this.viewOf(id)));
     return views.filter((view) => view !== undefined);
   }
@@ -86,6 +87,7 @@ export class ProviderUpdatesService {
 
   async upgradeStep(source: InstallSource): Promise<TerminalPlan | undefined> {
     const manager = PackageManagers[source.method];
+    await this.shell.refresh();
     const path = await this.shell.path();
     const command = this.processes.which(manager, this.ownFolders(source)) ?? this.processes.which(manager, path);
     if (!command) return undefined;

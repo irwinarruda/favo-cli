@@ -6,9 +6,11 @@
 
 - `favo list` and `favo machine list` show each machine as soon as it and the ones above it have answered, so a machine that is asleep or switched off no longer keeps the screen empty. The order stays the same, and `--json` still prints once at the end.
 - For a machine where the connection attempt itself timed out, `favo list --json` and `favo machine list --json` now also say `"hasConnectTimedOut": true`.
+- Over SSH, favo no longer runs your whole login shell each time you start a provider: it remembers the `PATH` your shell gave in each folder for up to an hour, privately in `~/.favo`. It asks again when you edit a startup file in your home folder such as `.zshrc` or `.bashrc`, before it says a provider is not installed, and on every `favo update`. A change in another file those load, or in a project's `.nvmrc`, can take up to an hour to be noticed; `favo update`, run in that folder, picks it up at once.
 
 ### Fixed
 
+- Over SSH, pressing a key while the comb was still opening could suspend favo and drop you back to your shell. It no longer does.
 - A shell opened with `S` on another machine no longer garbles what you type, and `clear` works there, when your terminal is one that machine has never heard of, such as Ghostty or Kitty. favo now introduces it as `xterm-256color`, which every machine knows.
 - `clear` now clears the screen in a Windows command prompt opened with `S`.
 - When the connection to another machine drops silently, for example after a Wi-Fi change, the next thing you do there usually reconnects in about 5 seconds instead of freezing for 45, and starting a provider on a machine that never picks up the connection stops with the reason after about 8 seconds instead of over two minutes.

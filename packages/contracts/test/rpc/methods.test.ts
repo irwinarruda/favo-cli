@@ -3,6 +3,7 @@ import { BuiltInThemes } from '@favo/domain/themes/built-in-themes';
 import { createAccount } from '#contracts/rpc/accounts/create-account';
 import { listAccounts } from '#contracts/rpc/accounts/list-accounts';
 import { listHiddenProviders } from '#contracts/rpc/accounts/list-hidden-providers';
+import { resolveAccount } from '#contracts/rpc/accounts/resolve-account';
 import { setHiddenProviders } from '#contracts/rpc/accounts/set-hidden-providers';
 import { createRpcClient } from '#contracts/rpc/client';
 import { getAppLogin } from '#contracts/rpc/desktop/get-app-login';
@@ -125,6 +126,13 @@ describe('method descriptors', () => {
       seats: [{ ...seat, loginScope: 'shared' }],
     };
     expect(listAccounts.result.safeParse([account]).success).toBe(false);
+  });
+  it('finds the account behind the name it shows, on the machine that holds it', () => {
+    expect(resolveAccount.routing).toBe('machine');
+    expect(resolveAccount.params.safeParse({ displayName: 'side' }).success).toBe(true);
+    expect(resolveAccount.params.safeParse({ name: 'side' }).success).toBe(false);
+    expect(resolveAccount.result.safeParse({ account: 'work' }).success).toBe(true);
+    expect(resolveAccount.result.safeParse({}).success).toBe(false);
   });
   it('requires a target to add a machine', () => {
     expect(addMachine.params.safeParse({ target: 'bee@devbox' }).success).toBe(true);
