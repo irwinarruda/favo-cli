@@ -19,6 +19,7 @@
 - Over SSH, pressing a key while the comb was still opening could suspend favo and drop you back to your shell. It no longer does.
 - `clear` now clears the screen in a Windows command prompt opened with `S`.
 - When the connection to another machine drops silently, for example after a Wi-Fi change, the next thing you do there usually reconnects in about 5 seconds instead of freezing for 45, and starting a provider on a machine that never picks up the connection stops with the reason after about 8 seconds instead of over two minutes.
+- Opening the comb no longer leaves a 9 MB file in your temp folder every time. favo now keeps one copy of the library that draws the screen in `~/.favo/native` and uses it again. The copies older versions left behind stay until your system clears its temp folder.
 - With the hooks installed, Antigravity no longer waits for favo before every step of a turn, only before the first, so a turn with ten tool calls waits about a second less. `favo update` refreshes the hook you have; if you update favo another way, run `favo sync` once. Codex will not ask you to trust its hook again.
 - `favo resume` no longer picks a subagent's conversation over your own in Antigravity 1.5.22 or newer.
 - Keys answer right away while favo counts the tokens of a large OpenCode history. Each one took about a fifth of a second until the count ended.

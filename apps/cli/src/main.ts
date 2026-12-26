@@ -25,7 +25,8 @@ async function main() {
       return 0;
     }
     if (command.kind === CommandKind.tui) {
-      const { startTui } = await import('@favo/client/main');
+      const { loadTui } = await import('@/load-tui');
+      const { startTui } = await loadTui(server.paths.nativeLibrary);
       await startTui({
         transport: server.router,
         runPlan: (plan) => runTerminalPlan(plan, process.env),
