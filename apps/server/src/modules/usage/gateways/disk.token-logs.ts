@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
-import { createReadStream } from 'node:fs';
+import { createReadStream, type Stats } from 'node:fs';
 import { open, readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { createZstdDecompress } from 'node:zlib';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import type { TokenLogFolder } from '@favo/domain/usage/token-log-files';
@@ -9,17 +10,23 @@ import { TokenLogs } from '@/modules/usage/gateways/token-logs';
 import { ZstdFrameHeaderBytes, zstdContentSizeOf } from '@/modules/usage/utils/zstd-frame';
 
 const CompressedSuffix = '.zst';
+const DatabaseSuffix = '.db';
+const WindowsPlatform = 'win32';
 const LineBreak = 10;
 const WholeFileLimitBytes = 32 * 1024 * 1024;
 const StreamChunkBytes = 1024 * 1024;
-const LongestTurnMs = 50;
+const LongestTurnMs = 8;
+const TurnsPerKey = 5;
+const SettledAfterMs = 2_000;
 const TableQuery = "select 1 from sqlite_master where type = 'table' and name = ?";
 
 export class DiskTokenLogs extends TokenLogs {
   constructor(
+    private readonly platform: string,
     private readonly wholeFileLimitBytes = WholeFileLimitBytes,
     private readonly streamChunkBytes = StreamChunkBytes,
-    private readonly longestTurnMs = LongestTurnMs
+    private readonly longestTurnMs = LongestTurnMs,
+    private readonly settledAfterMs = SettledAfterMs
   ) {
     super();
   }
@@ -43,7 +50,7 @@ export class DiskTokenLogs extends TokenLogs {
       const realPath = await realPathOf(`${root}/${entry.name}/${relativePath}`);
       const info = realPath === undefined ? undefined : await stat(realPath).catch(() => undefined);
       if (realPath === undefined || !info?.isFile()) continue;
-      files.push({ path, realPath, createdAt: info.birthtimeMs > 0 ? info.birthtimeMs : undefined });
+      files.push(await this.fileOf(path, realPath, info));
     }
     return { root, files: files.toSorted((left, right) => (left.path < right.path ? -1 : 1)) };
   }
@@ -81,7 +88,7 @@ export class DiskTokenLogs extends TokenLogs {
         for (const row of database.query(query).iterate()) {
           onRow(row);
           if (performance.now() - turnStartedAt < this.longestTurnMs) continue;
-          await Bun.sleep(0);
+          for (let given = 0; given < TurnsPerKey; given += 1) await nextTurn();
           turnStartedAt = performance.now();
         }
       }
@@ -118,8 +125,23 @@ export class DiskTokenLogs extends TokenLogs {
         if (isDeep) await this.walk({ path, realPath }, wanted, found, walked);
         continue;
       }
-      if (isLog) found.files.push({ path, realPath, createdAt: info.birthtimeMs > 0 ? info.birthtimeMs : undefined });
+      if (isLog) found.files.push(await this.fileOf(path, realPath, info));
     }
+  }
+
+  private async fileOf(path: string, realPath: string, info: Stats) {
+    const pending = path.endsWith(DatabaseSuffix) ? await stat(`${realPath}-wal`).catch(() => undefined) : undefined;
+    const isPending = pending !== undefined && pending.size > 0;
+    const hasWaitingWritesOnWindows = isPending && this.platform === WindowsPlatform;
+    const parts = isPending ? [info, pending] : [info];
+    const changedAt = Math.max(...parts.flatMap(({ mtimeMs, ctimeMs }) => [mtimeMs, ctimeMs]));
+    const stamp = parts.map(({ dev, ino, size, mtimeMs, ctimeMs }) => [dev, ino, size, mtimeMs, ctimeMs].join(':'));
+    return {
+      path,
+      realPath,
+      createdAt: info.birthtimeMs > 0 ? info.birthtimeMs : undefined,
+      stamp: hasWaitingWritesOnWindows || Date.now() - changedAt < this.settledAfterMs ? undefined : stamp.join('|'),
+    };
   }
 
   private async chunksOf(path: string): Promise<{ chunks: AsyncIterable<Buffer> | Buffer[]; unpackedSize?: number }> {

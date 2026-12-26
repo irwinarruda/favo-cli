@@ -46,6 +46,7 @@ export class Account {
   }
 
   withSeat(key: string, change: (seat: Seat) => Seat) {
+    if (!this.seats.some((seat) => seat.key === key)) return this;
     const seats = this.seats.map((candidate) => (candidate.key === key ? change(candidate) : candidate));
     return new Account(this.machineId, this.name, this.displayName, this.isPersonal, seats, this.hiddenProviders);
   }

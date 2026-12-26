@@ -1,7 +1,13 @@
 import { isPersonalAccount } from '#domain/accounts/account';
 import { Providers } from '#domain/providers/provider';
 import { parseJson } from '#domain/shared/parse-json';
-import { addTokenEntry, processedTokensOf, type TokenLedger, timeOf, tokenCountOf } from '#domain/usage/token-usage';
+import {
+  addToTokenReading,
+  processedTokensOf,
+  type TokenReading,
+  timeOf,
+  tokenCountOf,
+} from '#domain/usage/token-usage';
 
 export const AntigravityTokenFiles = {
   folder: 'brain',
@@ -34,10 +40,10 @@ export function antigravitySessionOf(path: string) {
   return parent.slice(parent.lastIndexOf('/') + 1);
 }
 
-export function readAntigravityTokenLine(ledger: TokenLedger, session: string, line: string) {
+export function readAntigravityTokenLine(reading: TokenReading, session: string, line: string) {
   const parsed = parseJson(line);
   if (parsed === undefined) {
-    ledger.skipped += 1;
+    reading.skipped += 1;
     return;
   }
   if (typeof parsed !== 'object' || parsed === null) return;
@@ -51,14 +57,14 @@ export function readAntigravityTokenLine(ledger: TokenLedger, session: string, l
   const cacheWrite = tokenCountOf(record.cache_write_tokens);
   const output = tokenCountOf(record.output_tokens);
   if (input === undefined || cacheRead === undefined || cacheWrite === undefined || output === undefined) {
-    ledger.skipped += 1;
+    reading.skipped += 1;
     return;
   }
   const counts = { input, cacheRead, cacheWrite, output };
   if (processedTokensOf(counts) === 0) return;
   const stepIndex = stepIndexOf(record.step_index);
   const key = session.length > 0 && stepIndex !== undefined ? `${session}:${stepIndex}` : undefined;
-  addTokenEntry(ledger, { key, at, session, model, ...counts });
+  addToTokenReading(reading, { key, at, session, model, ...counts });
 }
 
 function stepIndexOf(value: unknown) {

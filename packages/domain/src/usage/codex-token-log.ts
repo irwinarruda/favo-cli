@@ -1,9 +1,9 @@
 import { parseJson } from '#domain/shared/parse-json';
 import {
-  addTokenEntry,
+  addToTokenReading,
   isCreatedBefore,
   MaximumTokenCount,
-  type TokenLedger,
+  type TokenReading,
   type TokenSource,
   timeOf,
 } from '#domain/usage/token-usage';
@@ -78,10 +78,10 @@ export function createCodexRollout(session: string): CodexRollout {
   return { session, model: '', hasSessionMeta: false, isSkippingForkCopies: false, forkCopyAt: 0 };
 }
 
-export function readCodexTokenLine(ledger: TokenLedger, rollout: CodexRollout, line: string) {
+export function readCodexTokenLine(reading: TokenReading, rollout: CodexRollout, line: string) {
   const parsed = parseJson(line);
   if (parsed === undefined) {
-    ledger.skipped += 1;
+    reading.skipped += 1;
     return;
   }
   if (typeof parsed !== 'object' || parsed === null) return;
@@ -92,7 +92,7 @@ export function readCodexTokenLine(ledger: TokenLedger, rollout: CodexRollout, l
   else if (record.type === 'turn_context')
     rollout.model = typeof payload.model === 'string' ? payload.model : rollout.model;
   else if (record.type === 'token_usage_record') readUsageRecord(rollout, record);
-  else if (payload.type === 'token_count') readTokenCount(ledger, rollout, record);
+  else if (payload.type === 'token_count') readTokenCount(reading, rollout, record);
 }
 
 function readSessionMeta(rollout: CodexRollout, { timestamp, payload }: CodexLine) {
@@ -116,7 +116,7 @@ function readUsageRecord(rollout: CodexRollout, { timestamp, payload }: CodexLin
   rollout.unreported = [...(rollout.unreported ?? []), { at, model: rollout.model, counters }];
 }
 
-function readTokenCount(ledger: TokenLedger, rollout: CodexRollout, { timestamp, payload }: CodexLine) {
+function readTokenCount(reading: TokenReading, rollout: CodexRollout, { timestamp, payload }: CodexLine) {
   const info = payload?.info;
   const at = timeOf(timestamp);
   if (typeof info !== 'object' || info === null || at === undefined || rollout.model.length === 0) return;
@@ -136,7 +136,7 @@ function readTokenCount(ledger: TokenLedger, rollout: CodexRollout, { timestamp,
   const pending = rollout.unreported;
   if (total !== undefined) rebase(rollout, total);
   if (last === undefined || (hasTotal && total === undefined)) {
-    ledger.skipped += 1;
+    reading.skipped += 1;
     return;
   }
   if (last.input + last.output === 0) {
@@ -145,7 +145,7 @@ function readTokenCount(ledger: TokenLedger, rollout: CodexRollout, { timestamp,
   }
   if (total !== undefined && previous !== undefined && isSame(total, previous)) return;
   if (last.total !== last.input + last.output) {
-    ledger.skipped += 1;
+    reading.skipped += 1;
     return;
   }
   const signature = JSON.stringify(last);
@@ -162,7 +162,7 @@ function readTokenCount(ledger: TokenLedger, rollout: CodexRollout, { timestamp,
     if (!isRestarted && !isReconciled) {
       const explained = unreportedRequests(gap, last, previous === undefined ? undefined : pending);
       if (explained === undefined && !isWithin(last, total, previous)) {
-        ledger.skipped += 1;
+        reading.skipped += 1;
         return;
       }
       bridged = explained ?? [];
@@ -172,14 +172,19 @@ function readTokenCount(ledger: TokenLedger, rollout: CodexRollout, { timestamp,
     if (signature === rollout.lastSignature) return;
     const next = combined(previous, last, 1);
     if (next === undefined) {
-      ledger.skipped += 1;
+      reading.skipped += 1;
       return;
     }
     rollout.lastTotal = next;
   }
   rollout.lastSignature = signature;
   for (const request of [...bridged, { at, model: rollout.model, counters: last }]) {
-    addTokenEntry(ledger, { at: request.at, session: rollout.session, model: request.model, ...countsOf(request) });
+    addToTokenReading(reading, {
+      at: request.at,
+      session: rollout.session,
+      model: request.model,
+      ...countsOf(request),
+    });
   }
 }
 

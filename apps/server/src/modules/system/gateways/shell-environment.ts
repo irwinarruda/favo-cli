@@ -4,4 +4,8 @@ export abstract class ShellEnvironment {
   async variables(): Promise<Record<string, string>> {
     return {};
   }
+
+  async refresh(): Promise<void> {}
+
+  async forget(): Promise<void> {}
 }

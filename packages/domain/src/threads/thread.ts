@@ -27,6 +27,7 @@ export type Thread = z.infer<typeof Thread>;
 const HookPayload = z.object({
   session_id: z.string().nullish(),
   conversationId: z.string().nullish(),
+  rootConversationId: z.string().nullish(),
   transcript_path: z.string().nullish(),
   transcriptPath: z.string().nullish(),
   cwd: z.string().nullish(),
@@ -39,9 +40,11 @@ export type ThreadEvent = { id: string; directory: string; transcript?: string; 
 export function threadEventOf(payload: unknown, directory: string): ThreadEvent | undefined {
   const parsed = HookPayload.safeParse(payload);
   if (!parsed.success) return undefined;
-  const { session_id, conversationId, transcript_path, transcriptPath, cwd, source, agent_id } = parsed.data;
+  const { session_id, conversationId, rootConversationId, transcript_path, transcriptPath, cwd, source, agent_id } =
+    parsed.data;
   const id = session_id ?? conversationId;
-  if (!id || agent_id || !ThreadIdPattern.test(id)) return undefined;
+  const isSubagent = Boolean(agent_id || (rootConversationId && rootConversationId !== conversationId));
+  if (!id || isSubagent || !ThreadIdPattern.test(id)) return undefined;
   return {
     id,
     directory: cwd ?? directory,

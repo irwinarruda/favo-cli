@@ -68,6 +68,13 @@ describe('updating favo on this computer', () => {
     expect(plan.installedWith).toBe('pnpm');
     expect(plan.restart?.args).toEqual([`${stable}/bin/favo.mjs`]);
   });
+  it('looks for the package manager on a fresh PATH', async () => {
+    const server = createTestServer({ binary: HomebrewBinary, installed: [], refreshedPath: '/new/bin' });
+    await server.fileSystem.link(CellarBinary, HomebrewBinary);
+    server.processes.installIn('/new/bin', 'brew');
+    const plan = await server.client.call(planFavoUpdate, {});
+    expect(plan.upgrade?.command).toBe('/new/bin/brew');
+  });
   it('leaves a pinned favo alone', async () => {
     const server = await homebrewServer();
     server.processes.reply('/opt/homebrew/bin/brew list --pinned', { stdout: 'favo-cli\n' });
