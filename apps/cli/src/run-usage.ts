@@ -174,7 +174,7 @@ async function printTokens(context: CommandContext, command: Command, machines: 
   };
   const models = priceLookupModelsOf(rows);
   const stored = await client.call(readTokenPrices, { models, isFresh: false });
-  const needsNewPrices = stored.isDue === true && hasNewUnpricedModel(rows, stored);
+  const needsNewPrices = stored.isDue === true && hasNewUnpricedModel(rows, stored, filter);
   const prices = needsNewPrices ? await client.call(readTokenPrices, { models, isFresh: true }) : stored;
   if (prices.isDue) await client.call(refreshTokenPrices, {});
   const window: TokenWindow = command.isAllTime

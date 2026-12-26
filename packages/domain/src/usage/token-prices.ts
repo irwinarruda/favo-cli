@@ -1,14 +1,13 @@
 import { z } from 'zod';
 import { ProviderId } from '#domain/providers/provider';
 import { ownValue } from '#domain/shared/own-value';
-import type { TokenCounts, TokenUsageRow } from '#domain/usage/token-usage';
-
-const HourMs = 3_600_000;
+import { hourOf, type TokenCounts, type TokenUsageRow } from '#domain/usage/token-usage';
+import type { UsageFilter } from '#domain/usage/usage-view';
 
 export const PriceSourceName = 'litellm';
 export const PriceSourceUrl =
   'https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json';
-export const PricesFreshForMs = 24 * HourMs;
+export const PricesFreshForMs = 24 * 3_600_000;
 export const PricesUsableForMs = 7 * PricesFreshForMs;
 export const PricesRetryAfterMs = 10 * 60_000;
 export const PriceRefreshCommand = 'refresh-prices';
@@ -105,12 +104,15 @@ export function ratesFor(rates: TokenRates, models: string[]): TokenRates {
   return Object.fromEntries(found);
 }
 
-export function hasNewUnpricedModel(rows: TokenUsageRow[], { fetchedAt, rates }: TokenPrices) {
+export function hasNewUnpricedModel(rows: TokenUsageRow[], { fetchedAt, rates }: TokenPrices, filter: UsageFilter) {
   if (fetchedAt === undefined) return false;
-  const lastKnownHour = Date.parse(fetchedAt) - HourMs;
+  const fetchedHour = hourOf(Date.parse(fetchedAt));
   const unpriced = rows.filter(({ provider, model }) => !findTokenRate(rates, model, provider));
-  const known = new Set(unpriced.filter(({ hour }) => Date.parse(hour) <= lastKnownHour).map(({ model }) => model));
-  return unpriced.some(({ model }) => !known.has(model));
+  const known = new Set(unpriced.filter(({ hour }) => hour < fetchedHour).map(({ model }) => model));
+  return unpriced.some(
+    ({ account, provider, model }) =>
+      !known.has(model) && !filter.accounts.includes(account) && !filter.providers.includes(provider)
+  );
 }
 
 export function typeCostsOf(counts: TokenCounts, rate: TokenRate): TokenCounts {

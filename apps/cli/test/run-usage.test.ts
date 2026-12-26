@@ -359,6 +359,17 @@ describe('favo usage --cost', () => {
     expect(mac.output()).not.toContain('unpriced');
     expect(mac.processes.calls).toEqual([]);
   });
+  it('does not wait for a new model that a filter leaves out', async () => {
+    const mac = withLogs();
+    mac.clock.instant = Noon;
+    await mac.run('usage', '--cost');
+    mac.clock.instant = new Date(Noon.getTime() + 25 * HourMs);
+    setSystemTime(mac.clock.instant);
+    mac.tokenLogs.write(`${Home}/.claude/projects/hive/new.jsonl`, [claudeLine('new', 1, 'claude-test-9')]);
+    await mac.run('usage', '--cost', '--provider', 'codex');
+    expect(mac.priceSource.fetches).toBe(1);
+    expect(mac.processes.calls).toEqual([{ command: 'favo', args: ['refresh-prices'] }]);
+  });
   it('does not wait again for a model that never had a price', async () => {
     const mac = withLogs();
     mac.clock.instant = Noon;

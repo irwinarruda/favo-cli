@@ -7,8 +7,10 @@ import {
   parsePriceTable,
   priceLookupModelsOf,
   ratesFor,
+  type TokenPrices,
   typeCostsOf,
 } from '#domain/usage/token-prices';
+import { NoUsageFilter } from '#domain/usage/usage-view';
 
 const Table = {
   sample_spec: { input_cost_per_token: 'not a model' },
@@ -106,8 +108,8 @@ describe('a model the stored prices lack', () => {
     output: 1,
     sessions: 1,
   });
-  const isNewIn = (...rows: ReturnType<typeof rowOf>[]) =>
-    hasNewUnpricedModel(rows, { source: 'litellm', fetchedAt: FetchedAt, rates });
+  const prices: TokenPrices = { source: 'litellm', fetchedAt: FetchedAt, rates };
+  const isNewIn = (...rows: ReturnType<typeof rowOf>[]) => hasNewUnpricedModel(rows, prices, NoUsageFilter);
 
   it('counts as new when it was first used after they were fetched', () => {
     expect(isNewIn(rowOf('claude-new-1', '12T14'))).toBe(true);
@@ -119,7 +121,16 @@ describe('a model the stored prices lack', () => {
     expect(isNewIn(rowOf('gpt-test-1-high', '12T14', ProviderId.antigravity))).toBe(false);
   });
   it('cannot be told with no table at all', () => {
-    expect(hasNewUnpricedModel([rowOf('claude-new-1', '12T14')], { source: 'litellm', rates: {} })).toBe(false);
+    const noTable: TokenPrices = { source: 'litellm', rates: {} };
+    expect(hasNewUnpricedModel([rowOf('claude-new-1', '12T14')], noTable, NoUsageFilter)).toBe(false);
+  });
+  it('does not count when a filter hides it, but a hidden row still shows it was in use', () => {
+    const hidden = { ...NoUsageFilter, accounts: ['work'] };
+    const isNewHiding = (...rows: ReturnType<typeof rowOf>[]) => hasNewUnpricedModel(rows, prices, hidden);
+    const shown = { ...rowOf('claude-new-1', '12T14'), account: 'home' };
+    expect(isNewHiding(rowOf('claude-new-1', '12T14'))).toBe(false);
+    expect(isNewHiding(shown)).toBe(true);
+    expect(isNewHiding(rowOf('claude-new-1', '10T09'), shown)).toBe(false);
   });
 });
 

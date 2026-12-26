@@ -232,7 +232,7 @@ describe('the Tokens page', () => {
     expect(colorOf('2 records could not be read')).not.toBe(colorOf('1.1B tokens'));
   });
   test('says how old the prices are when no newer ones arrived', async () => {
-    const { captureCharFrame, press, waitForFrame } = await openTokens({ width: 80, height: 46 }, () => {
+    const { captureCharFrame, press, waitForFrame } = await openTokens(Narrow, () => {
       mockDb.tokenPrices.fetchedAt = '2026-11-09T12:00:00.000Z';
     });
     const note = 'Prices are 3 days old, so newer models and price changes may be missing.';
