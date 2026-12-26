@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-26
+
 ### Changed
 
 - Updating favo on your other machines is much faster when your upload is slow: `favo update` updates them all at the same time, and macOS and Linux machines away from your network download the release from GitHub themselves, checked against the hash your computer read. The others still get a copy over ssh, compressed when it leaves your network. A machine at home that you reach through Tailscale counts as on your network while Tailscale connects to it directly.
@@ -279,7 +281,8 @@
 - A TUI that shows every machine, account and login, plus a command for everything it does.
 - Native on macOS, Linux and Windows, installed with `npm install --global favo-cli`.
 
-[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/irwinarruda/favo-cli/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/irwinarruda/favo-cli/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/irwinarruda/favo-cli/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/irwinarruda/favo-cli/compare/v0.19.0...v0.19.1
