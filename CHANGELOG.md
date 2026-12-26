@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-26
+
 ### Added
 
 - Install favo with one line and nothing else on your computer: `curl -fsSL https://favo.irwinarruda.com/install.sh | bash` on macOS and Linux, or `irm https://favo.irwinarruda.com/install.ps1 | iex` in PowerShell on Windows. No Node, npm or Homebrew. Both check the download against its published hash, and `FAVO_VERSION` picks a version.
@@ -287,7 +289,8 @@
 - A TUI that shows every machine, account and login, plus a command for everything it does.
 - Native on macOS, Linux and Windows, installed with `npm install --global favo-cli`.
 
-[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/irwinarruda/favo-cli/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/irwinarruda/favo-cli/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/irwinarruda/favo-cli/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/irwinarruda/favo-cli/compare/v0.19.1...v0.20.0

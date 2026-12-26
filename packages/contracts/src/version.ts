@@ -1,1 +1,1 @@
-export const FavoVersion = '0.22.0';
+export const FavoVersion = '0.23.0';
