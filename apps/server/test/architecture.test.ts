@@ -62,6 +62,8 @@ describe('the code base', () => {
     'apps/server/src',
     'apps/cli/src',
     'apps/client/src',
+    'apps/web/src',
+    'apps/web/scripts',
   ];
 
   it('has no parent-relative imports', () => {
@@ -69,6 +71,7 @@ describe('the code base', () => {
       ...productionRoots,
       'apps/server/test',
       'apps/cli/test',
+      'apps/web/test',
       'packages/domain/test',
       'packages/contracts/test',
     ];

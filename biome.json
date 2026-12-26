@@ -6,7 +6,8 @@
     "useIgnoreFile": true
   },
   "files": {
-    "ignoreUnknown": true
+    "ignoreUnknown": true,
+    "includes": ["**", "!apps/web/src/favo.css"]
   },
   "formatter": {
     "enabled": true,
@@ -20,7 +21,8 @@
       "preset": "recommended",
       "suspicious": {
         "noExplicitAny": "off",
-        "noConfusingVoidType": "off"
+        "noConfusingVoidType": "off",
+        "noDocumentCookie": "off"
       },
       "style": {
         "noNonNullAssertion": "off"

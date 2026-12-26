@@ -42,7 +42,7 @@
     },
     "apps/npm": {
       "name": "favo-cli",
-      "version": "0.20.0",
+      "version": "0.22.0",
       "bin": {
         "favo": "bin/favo.mjs",
       },
@@ -55,6 +55,10 @@
         "@favo/domain": "workspace:*",
         "zod": "^4.0.0",
       },
+    },
+    "apps/web": {
+      "name": "@favo/web",
+      "version": "0.1.0",
     },
     "packages/contracts": {
       "name": "@favo/contracts",
@@ -104,6 +108,8 @@
     "@favo/domain": ["@favo/domain@workspace:packages/domain"],
 
     "@favo/server": ["@favo/server@workspace:apps/server"],
+
+    "@favo/web": ["@favo/web@workspace:apps/web"],
 
     "@opentui/core": ["@opentui/core@0.9.17", "", { "dependencies": { "bun-ffi-structs": "0.3.1", "diff": "9.0.0", "string-width": "7.2.0" }, "optionalDependencies": { "@opentui/core-darwin-arm64": "0.9.17", "@opentui/core-darwin-x64": "0.9.17", "@opentui/core-linux-arm64": "0.9.17", "@opentui/core-linux-arm64-musl": "0.9.17", "@opentui/core-linux-x64": "0.9.17", "@opentui/core-linux-x64-musl": "0.9.17", "@opentui/core-win32-arm64": "0.9.17", "@opentui/core-win32-x64": "0.9.17" }, "peerDependencies": { "web-tree-sitter": "0.25.10" } }, "sha512-utniPS7Qs+ObLycIvEltkGzCulV7JOcHOAVEEcRPdxt2qVVqZe5JlIi58lfKPf1hPF3NIPrmpQ1VUKv2o0wCoA=="],
 
