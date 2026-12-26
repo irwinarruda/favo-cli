@@ -231,6 +231,26 @@ describe('token logs on disk', () => {
     expect(hadATurn).toBe(true);
     expect(statSync(path).mtimeMs).toBe(before);
   });
+  it('lets a key through all the turns it needs within a few rows of a long read', async () => {
+    const { logs, writeTable } = onDisk();
+    const path = `${realRoot}/turns/key.db`;
+    const rows = Array.from({ length: 40 }, (_, index) => ({ id: `row-${index}`, n: index }));
+    writeTable(path, 'first', rows);
+    let rowsRead = 0;
+    let rowsReadWhenShown = Number.POSITIVE_INFINITY;
+    function pressKey(turnsLeft: number) {
+      if (turnsLeft === 0) rowsReadWhenShown = rowsRead;
+      else setImmediate(() => pressKey(turnsLeft - 1));
+    }
+    await logs.rows(path, Tables, () => {
+      if (rowsRead === 0) pressKey(5);
+      rowsRead += 1;
+      const startedAt = performance.now();
+      while (performance.now() - startedAt < 2);
+    });
+    expect(rowsRead).toBe(rows.length);
+    expect(rowsReadWhenShown).toBeLessThanOrEqual(10);
+  });
   it('reads the numbers of OpenCode from both of its tables, and none of its text', async () => {
     const path = `${realRoot}/opencode/opencode.db`;
     mkdirSync(dirname(path), { recursive: true });
