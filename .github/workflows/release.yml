@@ -360,7 +360,7 @@ jobs:
           path: release
 
       # A manual re-run rebuilds, but a published release keeps the files it has,
-      # and a build is only identical if nothing about it changed. Hashes that
+      # and Bun's bytecode comes out different in every build. Hashes that
       # disagree with the release would make the package reject every download,
       # on a version number npm will never give back, so that stops here.
       - name: Check this run's hashes match the published release

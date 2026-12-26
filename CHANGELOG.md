@@ -6,6 +6,7 @@
 
 - `favo list` and `favo machine list` show each machine as soon as it and the ones above it have answered, so a machine that is asleep or switched off no longer keeps the screen empty. The order stays the same, and `--json` still prints once at the end.
 - For a machine where the connection attempt itself timed out, `favo list --json` and `favo machine list --json` now also say `"hasConnectTimedOut": true`.
+- Every favo command now starts in about half the time on macOS and Linux, and about a third faster on Windows. So do the hooks that run when a provider opens and the favo that answers on your other machines. On macOS and Linux the download is about 4 MB larger, and putting favo on another machine copies about 16 MB more.
 
 ### Fixed
 

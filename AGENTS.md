@@ -26,7 +26,7 @@ Set the new version in both `packages/contracts/src/version.ts` and `apps/npm/pa
 
 `gh workflow run homebrew-check.yml -f tag=vX.Y.Z` installs from the public tap on every platform, and each release does this by itself.
 
-Releases are immutable, so a bad binary burns its version number; fix it in a new version. To re-run a failed release, use `gh workflow run release.yml --ref vX.Y.Z -f tag=vX.Y.Z`.
+Releases are immutable, so a bad binary burns its version number; fix it in a new version. To re-run a failed release, use `gh run rerun <run-id> --failed`, which keeps the files that run built. `gh workflow run release.yml --ref vX.Y.Z -f tag=vX.Y.Z` builds them again, and no two builds are identical, so once the GitHub Release is published it can no longer publish to npm.
 
 ## Working agreements
 
