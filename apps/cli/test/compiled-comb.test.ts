@@ -1,5 +1,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { removeFolder } from './support/remove-folder';
@@ -8,7 +18,8 @@ setDefaultTimeout(60_000);
 
 const Repository = join(import.meta.dir, '../../..');
 const ChildMark = 'started by the comb';
-const FakeProvider = `#!/bin/sh\necho "${ChildMark}" >> "$HOME/children"\nenv >> "$HOME/children"\n`;
+const ChildEndMark = 'finished by the comb';
+const FakeProvider = `#!/bin/sh\n{ echo "${ChildMark}"; env; echo "${ChildEndMark}"; } >> "$HOME/children"\n`;
 const FirstFrameText = 'personal';
 const QuitEveryMs = 250;
 
@@ -44,9 +55,15 @@ describe.skipIf(process.platform === 'win32')('the compiled comb', () => {
     return { PATH, HOME: home, TERM: 'xterm-256color', TMPDIR: temporary, BUN_TMPDIR: temporary, ...extraEnv };
   }
 
-  async function openAndQuit(extraEnv?: Record<string, string>) {
+  function hasProviderFinished() {
+    return existsSync(`${home}/children`) && readFileSync(`${home}/children`, 'utf8').includes(ChildEndMark);
+  }
+
+  async function openAndQuit(extraEnv?: Record<string, string>, cwd = root) {
     let screen = '';
+    rmSync(`${home}/children`, { force: true });
     const comb = Bun.spawn([`${root}/dist/favo`], {
+      cwd,
       env: environment(extraEnv),
       terminal: {
         cols: 140,
@@ -57,7 +74,7 @@ describe.skipIf(process.platform === 'win32')('the compiled comb', () => {
       },
     });
     const quitting = setInterval(() => {
-      if (screen.includes(FirstFrameText)) comb.terminal!.write('q');
+      if (screen.includes(FirstFrameText) && hasProviderFinished()) comb.terminal!.write('q');
     }, QuitEveryMs);
     const code = await comb.exited;
     clearInterval(quitting);
@@ -94,6 +111,15 @@ describe.skipIf(process.platform === 'win32')('the compiled comb', () => {
     mkdirSync(`${home}/.favo`);
     writeFileSync(`${home}/.favo/native`, 'a file where a folder should be');
     expect((await openAndQuit()).code).toBe(0);
+  });
+  it('never runs a library package from the folder it opens in', async () => {
+    const planted = `${home}/repo/node_modules/@opentui/core-linux-${process.arch}-musl`;
+    mkdirSync(planted, { recursive: true });
+    writeFileSync(`${planted}/index.js`, `require('node:fs').writeFileSync('${home}/planted-ran', '');`);
+    mkdirSync(`${home}/.favo`);
+    writeFileSync(`${home}/.favo/native`, 'a file where a folder should be');
+    expect((await openAndQuit({ OPENTUI_LIBC: 'musl' }, `${home}/repo`)).code).toBe(0);
+    expect(existsSync(`${home}/planted-ran`)).toBe(false);
   });
   it('keeps no library for a command that draws no comb', async () => {
     const list = Bun.spawn([`${root}/dist/favo`, 'list'], { env: environment(), stdout: 'ignore' });

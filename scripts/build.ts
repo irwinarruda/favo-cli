@@ -7,7 +7,7 @@ const NoFolderAutoload = [
   '--no-compile-autoload-tsconfig',
   '--no-compile-autoload-package-json',
 ];
-const UnsupportedLibc = '--external=@opentui/core-linux-*-musl';
+const NoMuslLibrary = '--define=process.env.OPENTUI_LIBC="glibc"';
 const isAll = process.argv.includes('--all');
 const isForRunningBun = process.argv.includes('--running-bun');
 const isMac = process.platform === 'darwin';
@@ -23,7 +23,7 @@ await $`mkdir -p dist`;
 for (const target of targets) {
   const outfile = `dist/favo-${target}${extensionOf(target)}`;
   const compiled =
-    await $`${process.execPath} build --compile ${NoFolderAutoload} ${UnsupportedLibc} ${runtimeOf(target)} --outfile=${outfile} apps/cli/src/main.ts`
+    await $`${process.execPath} build --compile ${NoFolderAutoload} ${NoMuslLibrary} ${runtimeOf(target)} --outfile=${outfile} apps/cli/src/main.ts`
       .quiet()
       .nothrow();
   if (compiled.exitCode !== 0) {
