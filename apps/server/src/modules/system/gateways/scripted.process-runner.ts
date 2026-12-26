@@ -84,6 +84,7 @@ export class ScriptedProcessRunner extends ProcessRunner {
         listeners.push(listener);
       },
       exited: responder || lines ? new Promise(() => {}) : Promise.resolve({ code: 127, stderr: 'not found' }),
+      end() {},
       kill() {
         killed.push(request);
       },

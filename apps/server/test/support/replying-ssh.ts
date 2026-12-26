@@ -6,8 +6,11 @@ type Reply = (request: RpcRequest) => string | undefined;
 
 export class ReplyingSsh extends Ssh {
   opened = 0;
+  ended = 0;
   killed = 0;
-  private finish: (exit: Exit) => void = () => {};
+  stopSharingCode = 0;
+  readonly stoppedSharing: string[] = [];
+  private readonly finishers: ((exit: Exit) => void)[] = [];
 
   constructor(private readonly reply: Reply) {
     super();
@@ -17,19 +20,25 @@ export class ReplyingSsh extends Ssh {
     return { code: 0, stdout: '', stderr: '' };
   }
 
+  async stopSharing(target: string) {
+    this.stoppedSharing.push(target);
+    await Bun.sleep(1);
+    return { code: this.stopSharingCode, stdout: '', stderr: '' };
+  }
+
   async upload() {
     return { code: 0, stdout: '', stderr: '' };
   }
 
-  exit(exit: Exit) {
-    this.finish(exit);
+  exit(exit: Exit, session = this.opened) {
+    this.finishers[session - 1]?.(exit);
   }
 
   open() {
     this.opened++;
     const listeners: ((line: string) => void)[] = [];
     const exited = new Promise<Exit>((resolve) => {
-      this.finish = resolve;
+      this.finishers.push(resolve);
     });
     return {
       write: (line: string) => {
@@ -43,6 +52,9 @@ export class ReplyingSsh extends Ssh {
         listeners.push(listener);
       },
       exited,
+      end: () => {
+        this.ended++;
+      },
       kill: () => {
         this.killed++;
       },

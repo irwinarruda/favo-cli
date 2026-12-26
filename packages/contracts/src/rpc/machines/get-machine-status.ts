@@ -9,6 +9,7 @@ export const MachineStatus = z.strictObject({
   hostname: z.string().optional(),
   directory: z.string().optional(),
   message: z.string().optional(),
+  hasConnectTimedOut: z.boolean().optional(),
 });
 export type MachineStatus = z.infer<typeof MachineStatus>;
 

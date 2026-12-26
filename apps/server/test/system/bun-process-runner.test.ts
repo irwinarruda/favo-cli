@@ -75,6 +75,15 @@ describe.skipIf(process.platform === 'win32')('the process runner', () => {
     expect(lines[0] === expected).toBe(true);
     expect(lines[1]).toBe('after');
   });
+  it('ends the input of a connection and lets the process finish by itself', async () => {
+    const child = runner.open(sh('cat; echo finished; exit 4'));
+    const lines: string[] = [];
+    child.onLine((line) => lines.push(line));
+    child.write('hello');
+    child.end();
+    expect(await child.exited).toEqual({ code: 4, stderr: '' });
+    expect(lines).toEqual(['hello', 'finished']);
+  });
   it('starts in the folder it is given', async () => {
     const child = runner.open({ ...sh('pwd'), cwd: '/' });
     const lines: string[] = [];
