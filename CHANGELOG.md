@@ -12,6 +12,7 @@
 - A shell opened with `S` on another machine no longer garbles what you type, and `clear` works there, when your terminal is one that machine has never heard of, such as Ghostty or Kitty. favo now introduces it as `xterm-256color`, which every machine knows.
 - `clear` now clears the screen in a Windows command prompt opened with `S`.
 - When the connection to another machine drops silently, for example after a Wi-Fi change, the next thing you do there usually reconnects in about 5 seconds instead of freezing for 45, and starting a provider on a machine that never picks up the connection stops with the reason after about 8 seconds instead of over two minutes.
+- A machine whose shell profile starts a program in the background no longer ends in "did not answer" after 45 seconds, and `favo list` typed in an ssh session there no longer hangs. favo now stops waiting shortly after a command ends or reaches its time limit, even when that command left something running. Update favo on each machine that has the problem, because the wait happens there.
 
 ## [0.21.0] - 2026-12-25
 
