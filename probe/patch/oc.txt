@@ -1,0 +1,145 @@
+import { LoginState } from '@favo/contracts/rpc/views';
+import { ProviderId } from '@favo/domain/providers/provider';
+import { parseJson } from '@favo/domain/shared/parse-json';
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { z } from 'zod';
+import {
+  ProviderCli,
+  type ProviderLogin,
+  type ProviderSession,
+  type ThreadSearch,
+  type UpdateSwitchSearch,
+} from '@/modules/providers/gateways/provider-cli';
+import { stripAnsi } from '@/modules/providers/utils/strip-ansi';
+import type { FileSystem } from '@/modules/system/gateways/file-system';
+import type { ProcessRunner } from '@/modules/system/gateways/process-runner';
+
+const StatusTimeoutMs = 15_000;
+const StandaloneFlag = '--standalone';
+const UpdateVariable = 'OPENCODE_DISABLE_AUTOUPDATE';
+const ConfigFiles = ['config.json', 'opencode.json', 'opencode.jsonc'];
+const OpencodeConfig = z.object({ update: z.unknown().optional(), autoupdate: z.unknown().optional() });
+const OpencodeSession = z.object({ id: z.string(), directory: z.string(), updated: z.number() });
+
+// PROTOTYPE: answers kept beside the stamp of what they were read from
+const MemoryFile = `${process.env.FAVO_HOME ?? `${process.env.HOME}/.favo`}/opencode-answers.json`;
+let memory: Record<string, unknown> | undefined;
+function stampOf(path: string) {
+  try {
+    const { dev, ino, size, mtimeMs, ctimeMs } = statSync(path);
+    return [dev, ino, size, mtimeMs, ctimeMs].join(':');
+  } catch {
+    return 'missing';
+  }
+}
+async function remembered<Answer>(key: string, isKept: (answer: Answer) => boolean, read: () => Promise<Answer>) {
+  memory ??= (parseJson(existsSync(MemoryFile) ? readFileSync(MemoryFile, 'utf8') : '{}') ?? {}) as Record<string, unknown>;
+  if (key in memory) return memory[key] as Answer;
+  const answer = await read();
+  if (isKept(answer)) {
+    memory[key] = answer;
+    writeFileSync(MemoryFile, JSON.stringify(memory), { mode: 0o600 });
+  }
+  return answer;
+}
+
+export class OpencodeProviderCli extends ProviderCli {
+  readonly id = ProviderId.opencode;
+  private readonly answersFromFile = new Set<string>();
+  private readonly standaloneSupport = new Map<string, Promise<boolean>>();
+
+  constructor(private readonly processes: ProcessRunner) {
+    super();
+  }
+
+  async status(session: ProviderSession) {
+    const data = `${session.env.XDG_DATA_HOME ?? `${process.env.HOME}/.local/share`}/opencode/auth.json`;
+    const key = `status ${session.binary} ${stampOf(realpathSync(session.binary))} ${data} ${stampOf(data)}`;
+    return remembered(key, () => this.answersFromFile.has(session.env.XDG_DATA_HOME ?? ''), () => this.readStatus(session));
+  }
+
+  private async readStatus(session: ProviderSession): Promise<ProviderLogin> {
+    const result = await this.processes.run({
+      command: session.binary,
+      args: ['auth', 'list', ...(await this.isolationArguments(session))],
+      env: session.env,
+      timeoutMs: StatusTimeoutMs,
+    });
+    if (result.code !== 0) return { login: LoginState.unknown };
+    const output = stripAnsi(`${result.stdout}${result.stderr}`);
+    if (/Credentials \S*auth\.json/.test(output)) this.answersFromFile.add(session.env.XDG_DATA_HOME ?? '');
+    const count = loginCountOf(output);
+    if (count === 0) return { login: LoginState.signedOut };
+    return { login: LoginState.signedIn, identity: count === 1 ? '1 login' : `${count} logins` };
+  }
+
+  loginArguments() {
+    return ['auth', 'login'];
+  }
+
+  logoutArguments() {
+    return ['auth', 'logout'];
+  }
+
+  override async isolationArguments(session: ProviderSession) {
+    return (await this.supportsStandalone(session)) ? [StandaloneFlag] : [];
+  }
+
+  override async recentThreads({ session, directory }: ThreadSearch) {
+    const result = await this.processes.run({
+      command: session.binary,
+      args: ['session', 'list', '--format', 'json', ...(await this.isolationArguments(session))],
+      env: session.env,
+      cwd: directory,
+      timeoutMs: StatusTimeoutMs,
+    });
+    const sessions = z.array(OpencodeSession).safeParse(parseJson(result.stdout));
+    if (!sessions.success) return [];
+    return sessions.data.map(({ id, directory, updated }) => ({
+      id,
+      directory,
+      updatedAt: new Date(updated).toISOString(),
+    }));
+  }
+
+  override async updateSwitch({ env, configHome }: UpdateSwitchSearch, fileSystem: FileSystem) {
+    if (['1', 'true'].includes(env[UpdateVariable]?.toLowerCase() ?? '')) return UpdateVariable;
+    for (const file of ConfigFiles.toReversed()) {
+      const path = `${configHome}/opencode/${file}`;
+      const isOff = isUpdateOff(await fileSystem.readText(path));
+      if (isOff !== undefined) return isOff ? path : undefined;
+    }
+    return undefined;
+  }
+
+  private supportsStandalone(session: ProviderSession) {
+    const known = this.standaloneSupport.get(session.binary);
+    if (known) return known;
+    const support = remembered(
+      `standalone ${session.binary} ${stampOf(realpathSync(session.binary))}`,
+      () => true,
+      () =>
+        this.processes
+          .run({ command: session.binary, args: ['--help'], env: session.env, timeoutMs: StatusTimeoutMs })
+          .then((result) => `${result.stdout}${result.stderr}`.includes(StandaloneFlag))
+    );
+    this.standaloneSupport.set(session.binary, support);
+    return support;
+  }
+}
+
+function isUpdateOff(text?: string) {
+  try {
+    const config = OpencodeConfig.safeParse(Bun.JSONC.parse(text ?? '')).data;
+    if (config?.update !== undefined) return config.update === 'disable';
+    return config?.autoupdate === undefined ? undefined : config.autoupdate === false;
+  } catch {
+    return undefined;
+  }
+}
+
+function loginCountOf(output: string) {
+  const counted = /(\d+) credentials?/.exec(output);
+  if (counted) return Number(counted[1]);
+  return output.split('\n').filter((line) => /\bstored\b/.test(line)).length;
+}

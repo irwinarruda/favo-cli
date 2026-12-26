@@ -25,13 +25,6 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - run: |
-          bun run build && cp dist/favo dist/keep
-          git show origin/perf/faster-start:scripts/build.ts > scripts/build-fast.ts && bun scripts/build-fast.ts && mv dist/favo dist/favo-fast && mv dist/keep dist/favo
-          bun build --compile --outfile=dist/stub probe/stub.ts
-          sys=$(uname -s | tr A-Z a-z); arch=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')
-          curl -fsSL https://github.com/irwinarruda/favo-cli/releases/download/v0.21.0/favo-$sys-$arch.gz | gunzip > dist/favo-021 && chmod +x dist/favo-021
-          ls -la dist
       - name: real CLIs
         run: |
           mkdir -p "$RUNNER_TEMP/npm" && cd "$RUNNER_TEMP/npm" && npm init -y >/dev/null && npm i @anthropic-ai/claude-code @openai/codex opencode-ai >/dev/null
@@ -39,5 +32,8 @@ jobs:
           ln -s "$(command -v node)" node_modules/.bin/node
           ls -la node_modules/.bin
           echo "REAL=$PWD/node_modules/.bin" >> "$GITHUB_ENV"
-      - run: bun run build && cp dist/favo dist/keep && git show origin/main:apps/server/src/modules/desktop/gateways/mac.desktop-apps.ts > /tmp/m.ts && cp dist/keep dist/favo-plutil && cp /tmp/m.ts apps/server/src/modules/desktop/gateways/mac.desktop-apps.ts && bun run build
-      - run: python3 probe/three.py
+      - run: |
+          bun run build && mv dist/favo dist/keep
+          cp probe/patch/oc.txt apps/server/src/modules/providers/gateways/opencode.provider-cli.ts
+          bun run build && mv dist/favo dist/favo-oc && mv dist/keep dist/favo
+      - run: python3 probe/four.py
