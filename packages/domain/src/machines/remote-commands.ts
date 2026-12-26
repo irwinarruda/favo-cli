@@ -3,6 +3,7 @@ import { assetNameFor, RemoteSystem, WindowsAsset } from '#domain/machines/machi
 const PosixBin = '.favo/bin';
 const WindowsBin = '.favo\\bin';
 const LocalNetworkAddress = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.|fe80:)/i;
+const Ipv6NetworkOutsideTailscale = /^(?!fd7a:115c:a1e0:)(?:[\da-f]+:){4}/i;
 const FetchConnectSeconds = 10;
 const SlowestFetchBytesPerSecond = 160_000;
 const SlowFetchSeconds = 20;
@@ -20,7 +21,9 @@ export function detectRemoteSystem(input: { uname: string; ver: string }) {
 }
 
 export function isOnSameNetwork(sshConnection: string) {
-  return LocalNetworkAddress.test(sshConnection.trim());
+  const [client = '', , machine = ''] = sshConnection.trim().split(/\s+/);
+  const ipv6Network = client.match(Ipv6NetworkOutsideTailscale)?.[0];
+  return LocalNetworkAddress.test(client) || (ipv6Network !== undefined && machine.startsWith(ipv6Network));
 }
 
 export function installPlanFor(system: RemoteSystem, uname: string) {

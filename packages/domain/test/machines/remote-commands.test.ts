@@ -39,6 +39,16 @@ describe('isOnSameNetwork', () => {
     const clients = ['203.0.113.7', '172.32.0.1', '100.101.102.103', 'fd7a:115c:a1e0::1', '127.0.0.1', '::1'];
     for (const client of clients) expect(isOnSameNetwork(`${client} 52144 10.0.0.4 22\n`)).toBe(false);
   });
+  it('recognizes two IPv6 addresses of one network, public or private', () => {
+    expect(isOnSameNetwork('2001:db8:1:2::5 52144 2001:db8:1:2:a1b2:c3d4:e5f6:789 22\n')).toBe(true);
+    expect(isOnSameNetwork('fd00:1:2:3::5 52144 fd00:1:2:3::9 22\n')).toBe(true);
+  });
+  it('treats IPv6 addresses of two networks, and any of Tailscale, as another network', () => {
+    const tailscale = 'fd7a:115c:a1e0:ab12:4843:cd96';
+    expect(isOnSameNetwork('2001:db8:1:2::5 52144 2001:db8:1:20::9 22\n')).toBe(false);
+    expect(isOnSameNetwork('2001:db8::5 52144 2001:db8::9 22\n')).toBe(false);
+    expect(isOnSameNetwork(`${tailscale}:6240:1 52144 ${tailscale}:6240:2 22\n`)).toBe(false);
+  });
   it('assumes another network when the machine does not say', () => {
     expect(isOnSameNetwork('\n')).toBe(false);
   });
