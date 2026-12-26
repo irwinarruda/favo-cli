@@ -4,8 +4,9 @@ import { renameAccount } from '@favo/contracts/rpc/accounts/rename-account';
 import { selectTheme } from '@favo/contracts/rpc/themes/select-theme';
 import { readTokenPrices } from '@favo/contracts/rpc/usage/read-token-prices';
 import { readUsageView } from '@favo/contracts/rpc/usage/read-usage-view';
+import { refreshTokenPrices } from '@favo/contracts/rpc/usage/refresh-token-prices';
 import { saveUsageView } from '@favo/contracts/rpc/usage/save-usage-view';
-import { DomainErrorCode } from '@favo/domain/shared/domain-error';
+import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { createTestServer } from '#test/support/test-server';
 import { LitellmPriceSource } from '@/modules/usage/gateways/litellm.price-source';
 
@@ -13,12 +14,35 @@ const Table = {
   'claude-test-1': { input_cost_per_token: 0.000003, output_cost_per_token: 0.000015 },
   'openai/gpt-test-1': { input_cost_per_token: 0.000002, output_cost_per_token: 0.000008 },
 };
-const Hour = 3_600_000;
+const Minute = 60_000;
+const Hour = 60 * Minute;
+const Day = 24 * Hour;
+const FetchedAt = '2026-10-31T12:00:00.000Z';
 
 function serverWithTable() {
   const server = createTestServer();
   server.priceSource.table = Table;
   return server;
+}
+
+type TestServer = ReturnType<typeof createTestServer>;
+
+function readPrices({ client }: TestServer, isFresh = false) {
+  return client.call(readTokenPrices, { models: ['claude-test-1'], isFresh });
+}
+
+function wait({ clock }: TestServer, milliseconds: number) {
+  clock.instant = new Date(clock.instant.getTime() + milliseconds);
+}
+
+async function nextProcess(server: TestServer) {
+  const next = createTestServer();
+  next.clock.instant = server.clock.instant;
+  for (const path of [server.paths.priceTableFile, server.paths.priceAttemptFile]) {
+    const text = await server.fileSystem.readText(path);
+    if (text !== undefined) await next.fileSystem.writePrivateText(path, text);
+  }
+  return next;
 }
 
 describe('the price table', () => {
@@ -30,15 +54,42 @@ describe('the price table', () => {
     expect(priceSource.fetches).toBe(1);
   });
   it('is kept under ~/.favo and fetched at most once a day', async () => {
-    const { client, priceSource, clock, fileSystem, paths } = serverWithTable();
-    await client.call(readTokenPrices, { models: [], isFresh: false });
-    clock.instant = new Date(clock.instant.getTime() + 23 * Hour);
-    await client.call(readTokenPrices, { models: [], isFresh: false });
-    expect(priceSource.fetches).toBe(1);
-    clock.instant = new Date(clock.instant.getTime() + 2 * Hour);
-    await client.call(readTokenPrices, { models: [], isFresh: false });
-    expect(priceSource.fetches).toBe(2);
-    expect(await fileSystem.readText(paths.priceTableFile)).toContain('gpt-test-1');
+    const server = serverWithTable();
+    await readPrices(server);
+    expect(await server.fileSystem.readText(server.paths.priceTableFile)).toContain('gpt-test-1');
+    wait(server, 23 * Hour);
+    expect((await readPrices(server)).isDue).toBe(false);
+    wait(server, 2 * Hour);
+    expect((await readPrices(server)).isDue).toBe(true);
+    expect(server.priceSource.fetches).toBe(1);
+    const refreshed = await readPrices(server, true);
+    expect(refreshed).toMatchObject({ fetchedAt: '2026-11-01T13:00:00.000Z', isDue: false });
+    expect((await readPrices(server)).isDue).toBe(false);
+    expect(server.priceSource.fetches).toBe(2);
+  });
+  it('answers from a copy a day old without waiting for the network', async () => {
+    const server = serverWithTable();
+    await readPrices(server);
+    wait(server, 6 * Day);
+    const prices = await readPrices(server);
+    expect(prices).toMatchObject({ fetchedAt: FetchedAt, isDue: true });
+    expect(prices.rates['claude-test-1']?.output).toBe(0.000015);
+    expect(server.priceSource.fetches).toBe(1);
+  });
+  it('waits for a new one when the copy is a week old or cannot be read', async () => {
+    const server = serverWithTable();
+    await readPrices(server);
+    wait(server, 7 * Day);
+    expect((await readPrices(server)).fetchedAt).toBe('2026-11-07T12:00:00.000Z');
+    await server.fileSystem.writePrivateText(server.paths.priceTableFile, '{"fetchedAt":');
+    expect(Object.keys((await readPrices(server)).rates)).toEqual(['claude-test-1']);
+    expect(server.priceSource.fetches).toBe(3);
+  });
+  it('is fetched once for everyone who asks at the same moment', async () => {
+    const server = serverWithTable();
+    const answers = await Promise.all([readPrices(server), readPrices(server), readPrices(server, true)]);
+    expect(answers.map(({ fetchedAt }) => fetchedAt)).toEqual([FetchedAt, FetchedAt, FetchedAt]);
+    expect(server.priceSource.fetches).toBe(1);
   });
   it('is fetched again when asked to refresh', async () => {
     const { client, priceSource } = serverWithTable();
@@ -77,6 +128,83 @@ describe('the price table', () => {
     const { client } = createTestServer();
     const prices = await client.call(readTokenPrices, { models: ['claude-test-1'], isFresh: false });
     expect(prices).toEqual({ source: 'litellm', rates: {} });
+  });
+});
+
+describe('refreshing the price table apart', () => {
+  async function serverWithOldTable(options = {}) {
+    const server = createTestServer(options);
+    server.priceSource.table = Table;
+    await readPrices(server);
+    wait(server, 25 * Hour);
+    return server;
+  }
+
+  it('leaves the download to a favo that outlives this one', async () => {
+    const server = await serverWithOldTable({ binary: '/opt/favo' });
+    await server.client.call(refreshTokenPrices, {});
+    expect(server.processes.calls).toEqual([{ command: '/opt/favo', args: ['refresh-prices'] }]);
+    expect(server.priceSource.fetches).toBe(1);
+  });
+  it('is not asked for again for ten minutes, whichever favo asks', async () => {
+    const server = await serverWithOldTable();
+    await server.client.call(refreshTokenPrices, {});
+    const next = await nextProcess(server);
+    expect(await readPrices(next)).toMatchObject({ fetchedAt: FetchedAt, isDue: false });
+    wait(next, 11 * Minute);
+    expect(await readPrices(next)).toMatchObject({ fetchedAt: FetchedAt, isDue: true });
+  });
+  it('still happens at once when asked to refresh', async () => {
+    const server = await serverWithOldTable();
+    await server.client.call(refreshTokenPrices, {});
+    const next = await nextProcess(server);
+    next.priceSource.table = Table;
+    expect((await readPrices(next, true)).fetchedAt).toBe('2026-11-01T13:00:00.000Z');
+  });
+  it('is tried again by the next favo when there is no copy to show', async () => {
+    const offline = createTestServer();
+    await readPrices(offline);
+    const online = await nextProcess(offline);
+    online.priceSource.table = Table;
+    expect((await readPrices(online)).fetchedAt).toBe(FetchedAt);
+    expect(online.priceSource.fetches).toBe(1);
+  });
+  it('remembers a failed fetch in the next favo when the copy is too old', async () => {
+    const old = await serverWithOldTable();
+    wait(old, 7 * Day);
+    old.priceSource.table = undefined;
+    expect((await readPrices(old)).fetchedAt).toBe(FetchedAt);
+    const later = await nextProcess(old);
+    expect((await readPrices(later)).fetchedAt).toBe(FetchedAt);
+    expect(later.priceSource.fetches).toBe(0);
+  });
+  it('does not trust a last try from the future', async () => {
+    const server = await serverWithOldTable();
+    await server.client.call(refreshTokenPrices, {});
+    wait(server, -30 * Minute);
+    expect((await readPrices(server)).isDue).toBe(true);
+  });
+  it('starts nothing, and fails nothing, when the try cannot be remembered', async () => {
+    const server = await serverWithOldTable();
+    server.fileSystem.replaceText = async () => {
+      throw new DomainError(DomainErrorCode.invalidConfig, 'the disk is full');
+    };
+    expect(await server.client.call(refreshTokenPrices, {})).toEqual({});
+    expect(server.processes.calls).toEqual([]);
+  });
+  it('waits ten minutes after a failed fetch even when the try cannot be saved', async () => {
+    const server = await serverWithOldTable();
+    wait(server, 7 * Day);
+    server.priceSource.table = undefined;
+    server.fileSystem.replaceText = async () => {
+      throw new DomainError(DomainErrorCode.invalidConfig, 'the disk is full');
+    };
+    await readPrices(server);
+    expect((await readPrices(server)).isDue).toBe(false);
+    expect(server.priceSource.fetches).toBe(2);
+    wait(server, 11 * Minute);
+    await readPrices(server);
+    expect(server.priceSource.fetches).toBe(3);
   });
 });
 

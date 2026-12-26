@@ -6,6 +6,7 @@ import { keepTokenUsage } from '@favo/contracts/rpc/usage/keep-token-usage';
 import { readKeptTokenUsage } from '@favo/contracts/rpc/usage/read-kept-token-usage';
 import { readTokenPrices } from '@favo/contracts/rpc/usage/read-token-prices';
 import { readTokenUsage } from '@favo/contracts/rpc/usage/read-token-usage';
+import { refreshTokenPrices } from '@favo/contracts/rpc/usage/refresh-token-prices';
 import type { SeatLimitsView } from '@favo/contracts/rpc/views';
 import { isOlderFavoError, type Machine } from '@favo/domain/machines/machine';
 import { ProviderOrder, Providers } from '@favo/domain/providers/provider';
@@ -172,6 +173,7 @@ async function printTokens(context: CommandContext, command: Command, machines: 
   };
   const models = priceLookupModelsOf(rows);
   const prices = await client.call(readTokenPrices, { models, isFresh: false });
+  if (prices.isDue) await client.call(refreshTokenPrices, {});
   const window: TokenWindow = command.isAllTime
     ? { unit: TokenWindowUnit.all, length: 0 }
     : { unit: TokenWindowUnit.days, length: command.days ?? DefaultTokenDays };
