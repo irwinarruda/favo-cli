@@ -34,8 +34,8 @@ export function hookCommandOf(provider: ProviderId, isWindows: boolean) {
   if (isWindows) {
     const source = isPerModelCall ? '$payload' : '$input';
     const run = `try { ${source} | & $favo hook ${executable} 2>$null | Out-Null } catch {}`;
-    const isFollowUpCall = `$payload -match '${FollowUpCall}'`;
-    const record = isPerModelCall ? `$payload = @($input); if (-not (${isFollowUpCall})) { ${run} }` : run;
+    const followUpTest = `$payload -match '${FollowUpCall}'`;
+    const record = isPerModelCall ? `$payload = @($input); if (-not (${followUpTest})) { ${run} }` : run;
     const answer = isPerModelCall ? " '{}';" : '';
     const quiet = isPerModelCall ? "$ProgressPreference = 'SilentlyContinue'; " : '';
     const script = `${quiet}$OutputEncoding = [Console]::InputEncoding; if ($env:FAVO_ACCOUNT) { $favo = if ($env:FAVO_BIN) { $env:FAVO_BIN } else { 'favo' }; ${record} };${answer} exit 0 # ${marker}`;

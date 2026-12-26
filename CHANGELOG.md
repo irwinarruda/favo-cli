@@ -7,6 +7,7 @@
 - `favo list` and `favo machine list` show each machine as soon as it and the ones above it have answered, so a machine that is asleep or switched off no longer keeps the screen empty. The order stays the same, and `--json` still prints once at the end.
 - For a machine where the connection attempt itself timed out, `favo list --json` and `favo machine list --json` now also say `"hasConnectTimedOut": true`.
 - With the hooks installed, an Antigravity conversation counts as used when you send a message, not at every step of the answer. `favo resume` and the age shown next to a thread follow that, so with two conversations in one folder it opens the one you wrote to last.
+- In Antigravity older than 1.5.22, `favo resume` may now stay on a subagent's conversation until you send your next message, because favo cannot tell the two apart there. Update Antigravity to avoid it.
 
 ### Fixed
 
@@ -14,7 +15,7 @@
 - `clear` now clears the screen in a Windows command prompt opened with `S`.
 - When the connection to another machine drops silently, for example after a Wi-Fi change, the next thing you do there usually reconnects in about 5 seconds instead of freezing for 45, and starting a provider on a machine that never picks up the connection stops with the reason after about 8 seconds instead of over two minutes.
 - With the hooks installed, Antigravity no longer waits for favo before every step of a turn, only before the first, so a turn with ten tool calls waits about a second less. `favo update` refreshes the hook you have; if you update favo another way, run `favo sync` once. Codex will not ask you to trust its hook again.
-- `favo resume` no longer picks a subagent's conversation over your own in Antigravity 1.5.22 or newer. On an older one favo cannot tell the two apart, and may open the subagent's until you send your next message, so update it.
+- `favo resume` no longer picks a subagent's conversation over your own in Antigravity 1.5.22 or newer.
 
 ## [0.21.0] - 2026-12-25
 
