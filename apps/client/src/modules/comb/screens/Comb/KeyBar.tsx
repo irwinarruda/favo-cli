@@ -23,6 +23,8 @@ export function KeyBar(props: KeyBarProps) {
   const canKeepThreads = useApp((state) => state.canKeepThreads);
   const copySelectedPath = useApp((state) => state.copySelectedPath);
   const openAddAccount = useApp((state) => state.openAddAccount);
+  const canMoveMachine = useApp((state) => state.machines.length > 1);
+  const startMachineMove = useApp((state) => state.startMachineMove);
   const openAddMachine = useApp((state) => state.openAddMachine);
   const refreshMachine = useApp((state) => state.refreshMachine);
   const installSelectedMachine = useApp((state) => state.installSelectedMachine);
@@ -78,6 +80,7 @@ export function KeyBar(props: KeyBarProps) {
       <KeyHint keys="d" label="folder" onPress={error.handle(openDirectoryPicker)} />
       <KeyHint keys="a" label="account" onPress={openAddAccount} />
       <KeyHint keys="m" label="machine" onPress={error.handle(openAddMachine)} />
+      {canMoveMachine && <KeyHint keys="M" label="move" onPress={startMachineMove} />}
       <KeyHint keys="r" label="refresh" onPress={error.handle(onRefreshPress)} />
       <KeyHint keys="t" label="theme" onPress={error.handle(openThemePicker)} />
       <KeyHint keys="?" label="help" onPress={props.onHelp} />

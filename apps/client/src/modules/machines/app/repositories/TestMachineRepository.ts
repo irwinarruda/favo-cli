@@ -1,4 +1,4 @@
-import { machineNameFromTarget } from '@favo/domain/machines/machine';
+import { machineNameFromTarget, orderMachines } from '@favo/domain/machines/machine';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { ownValue } from '@favo/domain/shared/own-value';
 import { mockDb } from '@/__tests__/db';
@@ -21,6 +21,12 @@ export class TestMachineRepository implements IMachineRepository {
 
   async remove(id: string) {
     mockDb.machines = mockDb.machines.filter((machine) => machine.id !== id);
+  }
+
+  async reorder(ids: string[]) {
+    await mockDb.machineOrderHold;
+    if (mockDb.machineOrderFailure) throw mockDb.machineOrderFailure;
+    mockDb.machines = orderMachines(mockDb.machines, ids);
   }
 
   async install(id: string) {

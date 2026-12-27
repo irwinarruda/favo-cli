@@ -80,3 +80,111 @@ describe('MachineService', () => {
     expect(app.state.machines.map((machine) => machine.id)).toEqual(['local', 'devbox']);
   });
 });
+
+describe('moving a machine in the list', () => {
+  async function startOn(rowKey: string) {
+    const app = await getApp();
+    app.state.selectRow(rowKey);
+    app.state.startMachineMove();
+    function shown() {
+      return app.state.machines.map(({ id }) => id);
+    }
+    function saved() {
+      return mockDb.machines.map(({ id }) => id);
+    }
+    return { app, shown, saved };
+  }
+  const seeded = ['local', 'devbox', 'studio'];
+
+  test('moves it up and down, and saves only when told to', async () => {
+    const { app, shown, saved } = await startOn('machine:studio');
+    app.state.shiftMovingMachine(-1);
+    app.state.shiftMovingMachine(-1);
+    expect(shown()).toEqual(['studio', 'local', 'devbox']);
+    app.state.shiftMovingMachine(1);
+    expect(shown()).toEqual(['local', 'studio', 'devbox']);
+    expect(saved()).toEqual(seeded);
+    await app.state.saveMachineMove();
+    expect(saved()).toEqual(['local', 'studio', 'devbox']);
+    expect(app.state.machineMove).toBeUndefined();
+    expect(app.state.toast?.message).toBe('Saved the order of your machines.');
+    await app.state.loadFleet();
+    expect(shown()).toEqual(['local', 'studio', 'devbox']);
+  });
+  test('stops at the top and at the bottom', async () => {
+    const { app, shown } = await startOn('seat:local/work/claude');
+    app.state.shiftMovingMachine(-1);
+    expect(shown()).toEqual(seeded);
+    for (let step = 0; step < 4; step++) app.state.shiftMovingMachine(1);
+    expect(shown()).toEqual(['devbox', 'studio', 'local']);
+  });
+  test('takes its accounts and rows along, and keeps the selected seat', async () => {
+    const { app } = await startOn('seat:local/work/claude');
+    app.state.shiftMovingMachine(1);
+    expect(app.state.accounts.map(({ key }) => key)).toEqual(['devbox/personal', 'local/personal', 'local/work']);
+    expect(app.state.combRows[0]?.machineId).toBe('devbox');
+    expect(app.state.selectedSeat?.key).toBe('seat:local/work/claude');
+  });
+  test('stays on the machine it opened with, before any row was picked', async () => {
+    const app = await getApp();
+    await app.state.inspectSelectedSeat();
+    app.state.startMachineMove();
+    app.state.shiftMovingMachine(1);
+    expect(app.state.selectedMachine?.id).toBe('local');
+    expect(app.state.inspection?.items).toHaveLength(5);
+  });
+  test('puts everything back when cancelled', async () => {
+    const { app, shown, saved } = await startOn('machine:studio');
+    app.state.shiftMovingMachine(-1);
+    app.state.cancelMachineMove();
+    expect(shown()).toEqual(seeded);
+    expect(saved()).toEqual(seeded);
+    expect(app.state.machineMove).toBeUndefined();
+    app.state.shiftMovingMachine(-1);
+    expect(shown()).toEqual(seeded);
+  });
+  test('has nothing to move with one machine', async () => {
+    const app = await getApp({ isLoaded: false });
+    mockDb.machines = [mockDb.machines[0]!];
+    await app.state.loadFleet();
+    app.state.startMachineMove();
+    expect(app.state.machineMove).toBeUndefined();
+  });
+  test('keeps the move open when saving fails', async () => {
+    const { app, shown } = await startOn('machine:studio');
+    app.state.shiftMovingMachine(-1);
+    mockDb.machineOrderFailure = new Error('disk full');
+    await expect(app.state.saveMachineMove()).rejects.toThrow('disk full');
+    expect(app.state.machineMove?.machineId).toBe('studio');
+    app.state.cancelMachineMove();
+    expect(shown()).toEqual(seeded);
+  });
+  test('holds still while it saves', async () => {
+    const { app, shown, saved } = await startOn('machine:studio');
+    const { promise, resolve } = Promise.withResolvers<void>();
+    mockDb.machineOrderHold = promise;
+    app.state.shiftMovingMachine(-1);
+    const saving = app.state.saveMachineMove();
+    app.state.shiftMovingMachine(-1);
+    app.state.cancelMachineMove();
+    resolve();
+    await saving;
+    expect(shown()).toEqual(['local', 'studio', 'devbox']);
+    expect(saved()).toEqual(shown());
+  });
+  test('ends when the machine goes away', async () => {
+    const { app, shown } = await startOn('machine:studio');
+    app.state.shiftMovingMachine(-1);
+    await app.state.forgetSelectedMachine();
+    expect(app.state.machineMove).toBeUndefined();
+    expect(shown()).toEqual(['local', 'devbox']);
+  });
+  test('survives the fleet loading again halfway', async () => {
+    const { app, shown } = await startOn('machine:studio');
+    app.state.shiftMovingMachine(-1);
+    await app.state.loadFleet();
+    expect(shown()).toEqual(['local', 'studio', 'devbox']);
+    app.state.cancelMachineMove();
+    expect(shown()).toEqual(seeded);
+  });
+});

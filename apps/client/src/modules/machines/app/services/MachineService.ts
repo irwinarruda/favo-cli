@@ -5,17 +5,25 @@ import { ToastKind } from '@/shared/app/services/ToastService';
 import { container } from '@/shared/container';
 import type { AppService, ServiceCreator } from '@/shared/stores/app';
 
+export type MachineMove = { machineId: string; orderBefore: string[] };
+
 export type MachineService = {
   isAddMachineOpen: boolean;
   isJoiningMachine: boolean;
   discoveredMachines: DiscoveredMachine[];
   addMachineError?: string;
+  machineMove?: MachineMove;
+  isSavingMachineOrder: boolean;
   openAddMachine(): Promise<void>;
   closeAddMachine(): void;
   submitAddMachine(target: string): Promise<void>;
   installSelectedMachine(): Promise<void>;
   updateAllMachines(): Promise<void>;
   forgetSelectedMachine(): Promise<void>;
+  startMachineMove(): void;
+  shiftMovingMachine(delta: number): void;
+  saveMachineMove(): Promise<void>;
+  cancelMachineMove(): void;
 };
 
 export const createMachineService: ServiceCreator<MachineService> = (set, get) => ({
@@ -23,6 +31,8 @@ export const createMachineService: ServiceCreator<MachineService> = (set, get) =
   isJoiningMachine: false,
   discoveredMachines: [],
   addMachineError: undefined,
+  machineMove: undefined,
+  isSavingMachineOrder: false,
   async openAddMachine() {
     set({ isAddMachineOpen: true, addMachineError: undefined, discoveredMachines: [] });
     const machineRepository = container.get('IMachineRepository');
@@ -76,6 +86,41 @@ export const createMachineService: ServiceCreator<MachineService> = (set, get) =
     await machineRepository.remove(selectedMachine.id);
     await loadFleet();
     showToast(`Forgot ${selectedMachine.name}. favo stays installed there.`);
+  },
+  startMachineMove() {
+    const { machines, selectedMachine, selectedRow, isDesktopAppBusy, selectRow } = get();
+    if (!selectedMachine || !selectedRow || isDesktopAppBusy || machines.length < 2) return;
+    selectRow(selectedRow.key);
+    set({ machineMove: { machineId: selectedMachine.id, orderBefore: machines.map(({ id }) => id) } });
+  },
+  shiftMovingMachine(delta) {
+    const { machines, machineMove, isSavingMachineOrder, arrangeMachines } = get();
+    if (!machineMove || isSavingMachineOrder) return;
+    const { machineId } = machineMove;
+    const ids = machines.map(({ id }) => id);
+    const index = ids.indexOf(machineId);
+    const target = index + delta;
+    if (index === -1 || target < 0 || target >= ids.length) return;
+    arrangeMachines(ids.toSpliced(index, 1).toSpliced(target, 0, machineId));
+  },
+  async saveMachineMove() {
+    const { machines, machineMove, isSavingMachineOrder, showToast } = get();
+    if (!machineMove || isSavingMachineOrder) return;
+    try {
+      set({ isSavingMachineOrder: true });
+      const machineRepository = container.get('IMachineRepository');
+      await machineRepository.reorder(machines.map(({ id }) => id));
+      set({ machineMove: undefined });
+      showToast('Saved the order of your machines.');
+    } finally {
+      set({ isSavingMachineOrder: false });
+    }
+  },
+  cancelMachineMove() {
+    const { machineMove, isSavingMachineOrder, arrangeMachines } = get();
+    if (!machineMove || isSavingMachineOrder) return;
+    arrangeMachines(machineMove.orderBefore);
+    set({ machineMove: undefined });
   },
 });
 

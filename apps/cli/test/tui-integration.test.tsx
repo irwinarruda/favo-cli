@@ -5,6 +5,7 @@ import { useApp } from '@favo/client/shared/stores/app';
 import { createAccount } from '@favo/contracts/rpc/accounts/create-account';
 import { listAccounts } from '@favo/contracts/rpc/accounts/list-accounts';
 import { addMachine } from '@favo/contracts/rpc/machines/add-machine';
+import { listMachines } from '@favo/contracts/rpc/machines/list-machines';
 import { recordThread } from '@favo/contracts/rpc/threads/record-thread';
 import { recordProviderUpdate } from '@favo/contracts/rpc/updates/record-provider-update';
 import { LoginState } from '@favo/contracts/rpc/views';
@@ -67,6 +68,26 @@ async function tokensSettled() {
 afterEach(async () => {
   await dispose?.();
   dispose = undefined;
+});
+
+describe('the order of the machines on a real backend', () => {
+  test('is saved from the comb, and is there when favo opens again', async () => {
+    const view = await openFleet();
+    async function saved() {
+      return (await view.mac.client.call(listMachines, {})).map(({ id }) => id);
+    }
+    view.mockInput.pressKey('M');
+    await view.waitForFrame((frame) => frame.includes('moving'));
+    view.mockInput.pressArrow('down');
+    await view.waitForFrame((frame) => frame.indexOf('bee@devbox') < frame.indexOf('this machine'));
+    expect(await saved()).toEqual(['local', 'devbox']);
+    view.mockInput.pressEnter();
+    await view.waitForFrame((frame) => frame.includes('Saved the order of your machines.'));
+    expect(await saved()).toEqual(['devbox', 'local']);
+    useApp.setState(useApp.getInitialState(), true);
+    await useApp.getState().loadFleet();
+    expect(useApp.getState().machines.map(({ id }) => id)).toEqual(['devbox', 'local']);
+  });
 });
 
 describe('updating the provider CLIs from the comb', () => {

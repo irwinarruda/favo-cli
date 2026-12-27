@@ -17,6 +17,7 @@ import { refreshHooks } from '#contracts/rpc/hooks/refresh-hooks';
 import { uninstallHooks } from '#contracts/rpc/hooks/uninstall-hooks';
 import { addMachine } from '#contracts/rpc/machines/add-machine';
 import { getMachineStatus } from '#contracts/rpc/machines/get-machine-status';
+import { reorderMachines } from '#contracts/rpc/machines/reorder-machines';
 import { getSeatStatus } from '#contracts/rpc/seats/get-seat-status';
 import { readLimits } from '#contracts/rpc/seats/read-limits';
 import { ping } from '#contracts/rpc/system/ping';
@@ -140,6 +141,12 @@ describe('method descriptors', () => {
   it('requires a target to add a machine', () => {
     expect(addMachine.params.safeParse({ target: 'bee@devbox' }).success).toBe(true);
     expect(addMachine.params.safeParse({}).success).toBe(false);
+  });
+  it('orders the machines of the computer you are at, by id', () => {
+    expect(reorderMachines.routing).toBe('hub');
+    expect(reorderMachines.params.safeParse({ ids: ['devbox', 'local'] }).success).toBe(true);
+    expect(reorderMachines.params.safeParse({ ids: 'devbox' }).success).toBe(false);
+    expect(reorderMachines.params.safeParse({ ids: [], id: 'devbox' }).success).toBe(false);
   });
   it('says when the connection attempt to a machine timed out', () => {
     const status = { state: 'offline', hasConnectTimedOut: true };

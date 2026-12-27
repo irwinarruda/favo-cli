@@ -8,6 +8,7 @@ import { getMachineStatus } from '@favo/contracts/rpc/machines/get-machine-statu
 import { installMachine } from '@favo/contracts/rpc/machines/install-machine';
 import { listMachines } from '@favo/contracts/rpc/machines/list-machines';
 import { removeMachine } from '@favo/contracts/rpc/machines/remove-machine';
+import { reorderMachines } from '@favo/contracts/rpc/machines/reorder-machines';
 import { getSeatStatus } from '@favo/contracts/rpc/seats/get-seat-status';
 import { LoginState } from '@favo/contracts/rpc/views';
 import { FavoVersion } from '@favo/contracts/version';
@@ -27,7 +28,7 @@ async function twoMachines() {
 }
 
 describe('the machine list', () => {
-  it('always has this machine first', async () => {
+  it('starts with this machine alone', async () => {
     const { client } = createTestServer();
     expect(await client.call(listMachines, {})).toEqual([{ id: 'local', name: 'macbook', isLocal: true }]);
   });
@@ -80,6 +81,64 @@ describe('the machine list', () => {
     await mac.client.call(removeMachine, { id: 'devbox' });
     expect(mac.remotes.closed).toEqual(['devbox']);
     expect(await mac.client.call(listMachines, {})).toHaveLength(1);
+  });
+});
+
+describe('the order of the machines', () => {
+  async function threeMachines() {
+    const server = createTestServer();
+    await server.client.call(addMachine, { target: 'bee@devbox' });
+    await server.client.call(addMachine, { target: 'bee@studio' });
+    async function ids() {
+      return (await server.client.call(listMachines, {})).map(({ id }) => id);
+    }
+    return { ...server, ids };
+  }
+
+  it('is the one you saved, this machine included, and a new favo reads it back', async () => {
+    const { client, fileSystem, paths, ids } = await threeMachines();
+    await client.call(reorderMachines, { ids: ['studio', 'local', 'devbox'] });
+    expect(await ids()).toEqual(['studio', 'local', 'devbox']);
+    const restarted = createTestServer();
+    const stored = (await fileSystem.readText(paths.machinesFile))!;
+    await restarted.fileSystem.writePrivateText(restarted.paths.machinesFile, stored);
+    const machines = await restarted.client.call(listMachines, {});
+    expect(machines.map(({ id }) => id)).toEqual(['studio', 'local', 'devbox']);
+    expect(machines[0]).toMatchObject({ target: 'bee@studio', system: 'posix', isLocal: false });
+  });
+  it('starts with this machine in a file an older favo wrote', async () => {
+    const { client, fileSystem, paths } = createTestServer();
+    const stored = { id: 'devbox', name: 'devbox', target: 'bee@devbox', isLocal: false };
+    await fileSystem.writePrivateText(paths.machinesFile, JSON.stringify({ machines: [stored] }));
+    expect((await client.call(listMachines, {})).map(({ id }) => id)).toEqual(['local', 'devbox']);
+  });
+  it('never stores this machine among the ones reached over ssh', async () => {
+    const { client, fileSystem, paths } = await threeMachines();
+    await client.call(reorderMachines, { ids: ['devbox', 'studio', 'local'] });
+    const { machines } = JSON.parse((await fileSystem.readText(paths.machinesFile))!);
+    expect(machines.map(({ id }: { id: string }) => id)).toEqual(['devbox', 'studio']);
+  });
+  it('puts a new machine last', async () => {
+    const { client, ids } = await threeMachines();
+    await client.call(reorderMachines, { ids: ['devbox', 'studio', 'local'] });
+    await client.call(addMachine, { target: 'bee@pi' });
+    expect(await ids()).toEqual(['devbox', 'studio', 'local', 'pi']);
+  });
+  it('holds for the rest when a machine is forgotten', async () => {
+    const { client, ids } = await threeMachines();
+    await client.call(reorderMachines, { ids: ['studio', 'local', 'devbox'] });
+    await client.call(removeMachine, { id: 'studio' });
+    expect(await ids()).toEqual(['local', 'devbox']);
+  });
+  it('keeps a machine added meanwhile and ignores one that is gone', async () => {
+    const { client, ids } = await threeMachines();
+    await client.call(reorderMachines, { ids: ['ghost', 'devbox', 'local'] });
+    expect(await ids()).toEqual(['devbox', 'local', 'studio']);
+  });
+  it('does nothing to a machine on its own', async () => {
+    const { client } = createTestServer();
+    await client.call(reorderMachines, { ids: ['local'] });
+    expect(await client.call(listMachines, {})).toHaveLength(1);
   });
 });
 

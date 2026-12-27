@@ -3,6 +3,7 @@ import { addMachine } from '@favo/contracts/rpc/machines/add-machine';
 import { discoverMachines } from '@favo/contracts/rpc/machines/discover-machines';
 import { installMachine } from '@favo/contracts/rpc/machines/install-machine';
 import { removeMachine } from '@favo/contracts/rpc/machines/remove-machine';
+import { reorderMachines } from '@favo/contracts/rpc/machines/reorder-machines';
 import type { IMachineRepository } from '@/modules/machines/app/repositories/IMachineRepository';
 
 export class ApiMachineRepository implements IMachineRepository {
@@ -18,6 +19,10 @@ export class ApiMachineRepository implements IMachineRepository {
 
   async remove(id: string) {
     await this.client.call(removeMachine, { id });
+  }
+
+  async reorder(ids: string[]) {
+    await this.client.call(reorderMachines, { ids });
   }
 
   async install(id: string) {
