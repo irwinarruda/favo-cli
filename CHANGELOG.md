@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-27
+
 ### Fixed
 
 - `favo usage --tokens` and `--cost`, and the Tokens and Cost pages, no longer count a thread again after its log moves to another account, comes back from a backup, or stays only as the copy another account holds. On one machine, they stay with the account favo first counted them for.
@@ -294,7 +296,8 @@
 - A TUI that shows every machine, account and login, plus a command for everything it does.
 - Native on macOS, Linux and Windows, installed with `npm install --global favo-cli`.
 
-[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.23.1...HEAD
+[0.23.1]: https://github.com/irwinarruda/favo-cli/compare/v0.23.0...v0.23.1
 [0.23.0]: https://github.com/irwinarruda/favo-cli/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/irwinarruda/favo-cli/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/irwinarruda/favo-cli/compare/v0.20.0...v0.21.0
