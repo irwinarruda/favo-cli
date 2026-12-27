@@ -2,6 +2,8 @@ import { Protocol, type RpcRequest } from '@favo/contracts/rpc/envelope';
 import type { DiscoveredMachine } from '@favo/contracts/rpc/machines/discover-machines';
 import type { MachineStatus } from '@favo/contracts/rpc/machines/get-machine-status';
 import { PingResult, ping } from '@favo/contracts/rpc/system/ping';
+import { readSessionTokens } from '@favo/contracts/rpc/usage/read-session-tokens';
+import { readTokenUsage } from '@favo/contracts/rpc/usage/read-token-usage';
 import {
   assertMachineName,
   assertMachineTarget,
@@ -123,7 +125,11 @@ export class MachinesService {
   }
 
   async forward(request: RpcRequest) {
-    return this.remotes.request(await this.requireRemote(request.machineId!), request);
+    const machine = await this.requireRemote(request.machineId!);
+    const reply = await this.remotes.request(machine, request);
+    const isOlderFavo = !reply.ok && reply.error.code === DomainErrorCode.unknownMethod;
+    if (!isOlderFavo || request.method !== readSessionTokens.name) return reply;
+    return this.remotes.request(machine, { ...request, method: readTokenUsage.name });
   }
 
   private async detectSystem(target: string) {

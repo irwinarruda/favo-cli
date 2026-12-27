@@ -4,8 +4,8 @@ import { listMachines } from '@favo/contracts/rpc/machines/list-machines';
 import { readLimits } from '@favo/contracts/rpc/seats/read-limits';
 import { keepTokenUsage } from '@favo/contracts/rpc/usage/keep-token-usage';
 import { readKeptTokenUsage } from '@favo/contracts/rpc/usage/read-kept-token-usage';
+import { readSessionTokens } from '@favo/contracts/rpc/usage/read-session-tokens';
 import { readTokenPrices } from '@favo/contracts/rpc/usage/read-token-prices';
-import { readTokenUsage } from '@favo/contracts/rpc/usage/read-token-usage';
 import { refreshTokenPrices } from '@favo/contracts/rpc/usage/refresh-token-prices';
 import type { SeatLimitsView } from '@favo/contracts/rpc/views';
 import { isOlderFavoError, type Machine } from '@favo/domain/machines/machine';
@@ -316,7 +316,7 @@ async function machineTokensOf(client: RpcClient, machine: Machine) {
 
 async function countedTokensOf(client: RpcClient, machine: Machine): Promise<MachineTokens> {
   try {
-    const usage = await client.call(readTokenUsage, { isFresh: true }, { machineId: machine.id });
+    const usage = await client.call(readSessionTokens, { isFresh: true }, { machineId: machine.id });
     return { machine, usage, isOutdated: false };
   } catch (error) {
     if (!(error instanceof DomainError)) throw error;

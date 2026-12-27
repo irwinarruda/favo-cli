@@ -40,7 +40,7 @@ Modules and levels: `system` (1), `providers`, `themes`, `directories` and `herd
 
 ## Remote machines
 
-One rule in `shared/rpc/rpc-router.ts`: a request with a `machineId` for a `machine` method is forwarded. `favo serve --stdio` is the same router over a pipe, so a remote machine is not a special case anywhere else.
+One rule in `shared/rpc/rpc-router.ts`: a request with a `machineId` for a `machine` method is forwarded. `favo serve --stdio` is the same router over a pipe, so a remote machine is not a special case anywhere else, with one exception: `MachinesService.forward` asks a machine that does not know `usage.sessionTokens` for `usage.tokens` instead.
 
 ## Working references
 

@@ -1,12 +1,5 @@
 import { parseJson } from '#domain/shared/parse-json';
-import {
-  addToTokenReading,
-  isCreatedBefore,
-  MaximumTokenCount,
-  type TokenReading,
-  type TokenSource,
-  timeOf,
-} from '#domain/usage/token-usage';
+import { addToTokenReading, MaximumTokenCount, type TokenReading, timeOf } from '#domain/usage/token-usage';
 
 const ForkCopyMaximumGapMs = 1_000;
 
@@ -45,33 +38,16 @@ export type CodexRollout = {
   unreported?: CodexRequest[];
 };
 
-export function codexRolloutsOf<Log extends TokenSource & { path: string }>(
-  logs: Log[],
-  owners: Map<string, string> = new Map()
-) {
-  const [plainSuffix, compressedSuffix] = CodexTokenFiles.suffixes as [string, string];
-  const packedLength = compressedSuffix.length - plainSuffix.length;
+export function codexRolloutsOf<Log extends { path: string }>(logs: Log[]) {
+  const [plainSuffix = '', compressedSuffix = ''] = CodexTokenFiles.suffixes;
   const plain = new Set(logs.map(({ path }) => path).filter((path) => path.endsWith(plainSuffix)));
-  const held = new Map<string, Log & { session: string }>();
-  const repeatedAccounts = new Set<string>();
-  const sharedOwners = new Map<string, string>();
-  for (const log of logs) {
-    const isPlain = plain.has(log.path);
-    if (!isPlain && plain.has(log.path.slice(0, -packedLength))) continue;
-    const session = log.path.slice(log.path.lastIndexOf('/') + 1);
-    const name = isPlain ? session : session.slice(0, -packedLength);
-    const first = held.get(name);
-    const isFirst = !first || isCreatedBefore(log, first);
-    const chosen = isFirst ? { ...log, session } : first;
-    const account = owners.get(name) ?? chosen.account;
-    for (const other of [first?.account ?? log.account, log.account]) {
-      if (other !== account) repeatedAccounts.add(other);
-    }
-    if (owners.has(name) || (first && first.account !== log.account)) sharedOwners.set(name, account);
-    held.set(name, chosen);
-  }
-  const rollouts = [...held].map(([name, rollout]) => ({ ...rollout, account: owners.get(name) ?? rollout.account }));
-  return { rollouts, repeatedAccounts, sharedOwners };
+  return logs.flatMap((log) => {
+    const plainPath = log.path.endsWith(compressedSuffix)
+      ? `${log.path.slice(0, -compressedSuffix.length)}${plainSuffix}`
+      : log.path;
+    if (plainPath !== log.path && plain.has(plainPath)) return [];
+    return [{ ...log, session: plainPath.slice(plainPath.lastIndexOf('/') + 1) }];
+  });
 }
 
 export function createCodexRollout(session: string): CodexRollout {
@@ -180,6 +156,7 @@ function readTokenCount(reading: TokenReading, rollout: CodexRollout, { timestam
   rollout.lastSignature = signature;
   for (const request of [...bridged, { at, model: rollout.model, counters: last }]) {
     addToTokenReading(reading, {
+      key: JSON.stringify([rollout.session, request.at, request.counters]),
       at: request.at,
       session: rollout.session,
       model: request.model,

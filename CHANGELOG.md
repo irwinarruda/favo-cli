@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `favo usage --tokens` and `--cost`, and the Tokens and Cost pages, no longer count a thread again after its log moves to another account, comes back from a backup, or stays only as the copy another account holds. On one machine, they stay with the account favo first counted them for.
+- A thread that two of your machines hold, such as one you copied over or a machine you added under two names, now counts once across them, so your totals may go down. Each hour goes to the machine that saw more of it, under the account it has there. Update favo on every machine: one still on 0.23 cannot say which threads it counted. Hours whose logs were already deleted when you update stay as they were counted. If you go back to 0.23 later, move `~/.favo/usage/tokens.json` away first, because 0.23 cannot read the new one.
+
 ## [0.23.0] - 2026-12-26
 
 ### Added

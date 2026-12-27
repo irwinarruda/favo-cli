@@ -22,6 +22,7 @@ type ClaudeLine = {
   timestamp?: unknown;
   requestId?: unknown;
   sessionId?: unknown;
+  forkedFrom?: { sessionId?: unknown };
   message?: { id?: unknown; model?: unknown; usage?: ClaudeUsage };
 };
 
@@ -39,7 +40,8 @@ export function readClaudeTokenLine(reading: TokenReading, line: string) {
   const at = timeOf(record.timestamp);
   const model = modelOf(message.model);
   if (at === undefined || model === undefined) return;
-  const session = typeof record.sessionId === 'string' ? record.sessionId : '';
+  const origin = record.forkedFrom?.sessionId ?? record.sessionId;
+  const session = typeof origin === 'string' ? origin : '';
   const key = keyOf(message.id, record.requestId);
   const counts = countsOf(usage);
   if (!counts) {

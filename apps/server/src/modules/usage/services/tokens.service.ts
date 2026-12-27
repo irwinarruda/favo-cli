@@ -21,19 +21,17 @@ import {
   opencodeTokenFolderOf,
   readOpencodeTokenRow,
 } from '@favo/domain/usage/opencode-token-log';
-import {
-  hoursOfGoneLogs,
-  type SeatTokenLog,
-  type TokenLogIndex,
-  tokenLogIndexOf,
-  tokenLogsToRead,
-} from '@favo/domain/usage/token-log-files';
+import { type SeatTokenLog, tokenLogsToRead } from '@favo/domain/usage/token-log-files';
 import {
   addTokenEntry,
+  countedRowsOf,
   createTokenLedger,
   createTokenReading,
-  keepTokenRows,
+  hourlyRowsOf,
   type MachineTokenUsage,
+  olderRowsOf,
+  rememberTokenRow,
+  sortTokenRows,
   type TokenLedger,
   type TokenOwners,
   TokenProviders,
@@ -46,7 +44,7 @@ import type { AccountsService } from '@/modules/accounts/services/accounts.servi
 import type { Clock } from '@/modules/system/gateways/clock';
 import type { TokenLogs } from '@/modules/usage/gateways/token-logs';
 import type { HeldTokenReadings, TokenReadingRepository } from '@/modules/usage/repositories/token-reading.repository';
-import type { TokenUsageRepository } from '@/modules/usage/repositories/token-usage.repository';
+import type { TokenUsageRecord, TokenUsageRepository } from '@/modules/usage/repositories/token-usage.repository';
 
 const LongestTurnMs = 16;
 
@@ -72,7 +70,12 @@ export class TokensService {
       return this.reading;
     }
     const stored = await this.record.read();
-    return { readAt: stored?.readAt, rows: stored?.rows ?? [], skippedRecords: stored?.skippedRecords ?? 0 };
+    return usageOf(stored ?? { rows: [], skippedRecords: 0 });
+  }
+
+  async readHourly(isFresh: boolean): Promise<MachineTokenUsage> {
+    const usage = await this.read(isFresh);
+    return { ...usage, rows: hourlyRowsOf(usage.rows) };
   }
 
   async keep(machineId: string, usage: MachineTokenUsage) {
@@ -95,36 +98,36 @@ export class TokensService {
       const { root, files } = await this.filesOf({ account, provider }, path);
       listed.push({ account, provider, root, files });
     }
-    const { logs, repeatedSeats } = tokenLogsToRead(listed);
+    const logs = tokenLogsToRead(listed);
     const readings: Readings = { held: await this.readings.read(), kept: new Map() };
     const fresh = [];
-    const read: TokenLogIndex = {};
+    const { rows: held = [], version = TokenUsageVersion } = stored ?? {};
     const owners: TokenOwners = {};
     let skippedRecords = 0;
     for (const provider of TokenProviders) {
-      const ledger = createTokenLedger('', stored?.owners[provider]);
+      const known = stored?.owners?.[provider];
+      const ledger = createTokenLedger('', known);
+      for (const row of held) {
+        if (row.provider !== provider) continue;
+        if (this.isTurnOver()) await this.rest();
+        rememberTokenRow(ledger, row, version);
+      }
       const ofProvider = logs.filter((log) => log.provider === provider);
       if (provider === ProviderId.claude) await this.readClaude(ofProvider, ledger, readings);
       else if (provider === ProviderId.codex) await this.readCodex(ofProvider, ledger, readings);
       else if (provider === ProviderId.antigravity) await this.readAntigravity(ofProvider, ledger, readings);
       else await this.readOpencode(ofProvider, ledger, readings);
       fresh.push(...tokenRowsOf(ledger, provider));
-      Object.assign(read, tokenLogIndexOf(ledger, provider));
-      owners[provider] = Object.fromEntries(ledger.sharedOwners);
       skippedRecords += ledger.skipped;
-      for (const account of ledger.repeatedAccounts) repeatedSeats.push({ account, provider });
+      if (known && ledger.skipped > 0) owners[provider] = known;
     }
-    const { rows, goneHours } = keepTokenRows({
-      stored: stored?.rows ?? [],
-      storedVersion: stored?.version,
-      fresh,
-      goneHours: [...(stored?.goneHours ?? []), ...hoursOfGoneLogs(stored?.logs ?? {}, read)],
-      repeatedSeats,
-    });
-    const usage = { readAt: this.clock.now().toISOString(), rows, skippedRecords };
-    await this.record.save({ version: TokenUsageVersion, ...usage, logs: read, goneHours, owners });
+    const counted = [...olderRowsOf({ stored: held, version, fresh }), ...fresh];
+    const rows = sortTokenRows(counted);
+    const readAt = this.clock.now().toISOString();
+    const record = { version: TokenUsageVersion, readAt, rows, skippedRecords, owners };
+    await this.record.save(record);
     await this.keepReadings(readings);
-    return usage;
+    return usageOf(record);
   }
 
   private filesOf({ account, provider }: TokenSeat, path: string) {
@@ -147,10 +150,8 @@ export class TokensService {
   }
 
   private async readCodex(logs: SeatTokenLog[], ledger: TokenLedger, readings: Readings) {
-    const { rollouts, repeatedAccounts, sharedOwners } = codexRolloutsOf(logs, ledger.owners);
-    for (const account of repeatedAccounts) ledger.repeatedAccounts.add(account);
-    for (const [name, account] of sharedOwners) ledger.sharedOwners.set(name, account);
-    for (const log of rollouts) {
+    for (const found of codexRolloutsOf(logs)) {
+      const log = { ...found, account: ledger.owners.get(found.session) ?? found.account };
       const rollout = createCodexRollout(log.session);
       await this.readLog(log, ledger, readings, (reading) =>
         this.logs.read(log.path, CodexTokenMarkers, (line) => readCodexTokenLine(reading, rollout, line))
@@ -183,7 +184,7 @@ export class TokensService {
   ) {
     const reading = createTokenReading();
     try {
-      ledger.source = { account: log.account, createdAt: log.createdAt, log: log.realPath };
+      ledger.source = { account: log.account, createdAt: log.createdAt };
       const held = readings.held.get(log.path);
       if (held !== undefined && held.stamp === log.stamp) {
         readings.kept.set(log.path, held);
@@ -198,7 +199,6 @@ export class TokensService {
       if (!(error instanceof DomainError)) throw error;
       await this.count(reading, ledger);
       ledger.skipped += 1;
-      ledger.logHours.delete(log.realPath);
     }
   }
 
@@ -223,4 +223,8 @@ export class TokensService {
     await this.clock.sleep(0);
     this.turnStartedAt = this.clock.now().getTime();
   }
+}
+
+function usageOf({ readAt, rows, skippedRecords }: Omit<TokenUsageRecord, 'version'>): MachineTokenUsage {
+  return { readAt, rows: countedRowsOf(rows), skippedRecords };
 }

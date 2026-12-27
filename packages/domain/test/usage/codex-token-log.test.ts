@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { createCodexRollout, readCodexTokenLine } from '#domain/usage/codex-token-log';
-import { createTokenReading, tokenRowsOf } from '#domain/usage/token-usage';
-import { ledgerOf } from './ledger-of';
+import { createTokenReading } from '#domain/usage/token-usage';
+import { hoursOf, ledgerOf } from './ledger-of';
 
 const Start = Date.parse('2026-11-10T14:00:00.000Z');
 
@@ -40,7 +40,7 @@ function read(...lines: string[]) {
   const rollout = createCodexRollout('rollout-a');
   for (const line of lines) readCodexTokenLine(reading, rollout, line);
   const ledger = ledgerOf('personal', reading);
-  const rows = tokenRowsOf(ledger, 'codex');
+  const rows = hoursOf(ledger, 'codex');
   const sum = (field: 'input' | 'cacheRead' | 'cacheWrite' | 'output' | 'sessions') =>
     rows.reduce((total, row) => total + row[field], 0);
   return { ledger, rows, requests: ledger.entries.size, sum };

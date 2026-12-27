@@ -63,7 +63,7 @@ function claudeLine(id: string, hours: number, model = 'claude-test-1') {
   };
 }
 
-function codexRollout(hours: number) {
+function codexRollout(hours: number, id = 'session-codex') {
   const usage = {
     input_tokens: 10 * Million,
     cached_input_tokens: 8 * Million,
@@ -72,7 +72,7 @@ function codexRollout(hours: number) {
   };
   const at = Date.parse(hoursAgo(hours));
   return [
-    { timestamp: new Date(at).toISOString(), type: 'session_meta', payload: { id: 'session-codex' } },
+    { timestamp: new Date(at).toISOString(), type: 'session_meta', payload: { id } },
     { timestamp: new Date(at + 1000).toISOString(), type: 'turn_context', payload: { model: 'gpt-test-1' } },
     {
       timestamp: new Date(at + 9000).toISOString(),
@@ -82,10 +82,10 @@ function codexRollout(hours: number) {
   ];
 }
 
-function withLogs(server = createTestServer()) {
+function withLogs(server = createTestServer(), id = 'one') {
   server.priceSource.table = Table;
-  server.tokenLogs.write(`${Home}/.claude/projects/hive/one.jsonl`, [claudeLine('one', 2)]);
-  server.tokenLogs.write(`${Home}/.codex/sessions/2026/rollout-a.jsonl`, codexRollout(3));
+  server.tokenLogs.write(`${Home}/.claude/projects/hive/one.jsonl`, [claudeLine(id, 2)]);
+  server.tokenLogs.write(`${Home}/.codex/sessions/2026/rollout-a.jsonl`, codexRollout(3, `session-codex-${id}`));
   return harness(server);
 }
 
@@ -205,7 +205,7 @@ describe('favo usage --tokens', () => {
   });
   it('adds up every machine, or only the ones named', async () => {
     const mac = withLogs();
-    const devbox = withLogs(createTestServer({ hostname: 'devbox' }));
+    const devbox = withLogs(createTestServer({ hostname: 'devbox' }), 'box');
     await mac.client.call(addMachine, { target: 'bee@devbox' });
     mac.remotes.connect('devbox', devbox.router);
     await mac.run('usage', '--tokens');
@@ -217,9 +217,42 @@ describe('favo usage --tokens', () => {
     expect(mac.output()).toContain('36M tokens   2 sessions');
     await expect(mac.run('usage', '--tokens', '--machine', 'ghost')).rejects.toMatchObject({ code: 'machineNotFound' });
   });
-  it('keeps going when a machine cannot answer, with what it said last time', async () => {
+  it('counts a thread that two machines hold once, with the machine off, or listed under two names', async () => {
     const mac = withLogs();
     const devbox = withLogs(createTestServer({ hostname: 'devbox' }));
+    for (const name of ['devbox', 'devbox-tailscale']) {
+      await mac.client.call(addMachine, { target: `bee@${name}` });
+      mac.remotes.connect(name, devbox.router);
+    }
+    await mac.run('usage', '--cost');
+    expect(mac.output()).toContain('36M tokens');
+    mac.lines.length = 0;
+    mac.remotes.connect('devbox', {
+      send: async ({ id }) => ({ id, ok: false, error: { code: 'machineUnreachable', message: 'devbox: gone' } }),
+    });
+    await mac.run('usage', '--tokens');
+    expect(mac.output()).toContain('36M tokens   2 sessions');
+    mac.lines.length = 0;
+    await mac.run('usage', '--tokens', '--machine', 'devbox-tailscale');
+    expect(mac.output()).toContain('36M tokens   2 sessions');
+  });
+  it('still counts a machine whose favo cannot name its sessions', async () => {
+    const mac = withLogs();
+    const devbox = withLogs(createTestServer({ hostname: 'devbox' }), 'box');
+    await mac.client.call(addMachine, { target: 'bee@devbox' });
+    mac.remotes.connect('devbox', {
+      send: async (request) =>
+        request.method === 'usage.sessionTokens'
+          ? { id: request.id, ok: false, error: { code: 'unknownMethod', message: 'Unknown method' } }
+          : devbox.router.send(request),
+    });
+    await mac.run('usage', '--tokens');
+    expect(mac.output()).toContain('72M tokens   4 sessions');
+    expect(mac.output()).not.toContain('older favo');
+  });
+  it('keeps going when a machine cannot answer, with what it said last time', async () => {
+    const mac = withLogs();
+    const devbox = withLogs(createTestServer({ hostname: 'devbox' }), 'box');
     await mac.client.call(addMachine, { target: 'bee@devbox' });
     mac.remotes.connect('devbox', devbox.router);
     await mac.run('usage', '--tokens');
