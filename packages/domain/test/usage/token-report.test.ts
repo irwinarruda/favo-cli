@@ -62,6 +62,17 @@ function reportOf(machines: TokenMachine[], overrides: Partial<TokenReportInput>
   });
 }
 
+function dayInput(machines: TokenMachine[]) {
+  return {
+    machines,
+    prices: Prices,
+    filter: NoUsageFilter,
+    window: PeriodWindows['30d'],
+    now: Now,
+    timeZone: TimeZone,
+  };
+}
+
 describe('periods', () => {
   const rows = [
     rowOf('2026-11-12T15'),
@@ -128,6 +139,35 @@ describe('totals', () => {
       ['macbook', 4000],
       ['devbox', 2000],
     ]);
+  });
+  it('counts a session two machines hold once, in tokens, dollars and sessions, from the one that saw more', () => {
+    const first = rowOf('2026-11-10T14', { session: 'a' });
+    const resumed = rowOf('2026-11-10T15', { session: 'a', account: 'personal', sessions: 0 });
+    const copied = machineOf('devbox', [{ ...first, output: 90 }, resumed]);
+    const machines = [machineOf('macbook', [first]), copied, { ...copied, id: 'devbox-tailscale' }];
+    const { total, machines: groups, accounts } = reportOf(machines);
+    const alone = reportOf([copied]).total;
+    expect(total).toEqual(alone);
+    expect(total).toMatchObject({ tokens: 2040, sessions: 1 });
+    expect(groups.map(({ id, tokens }) => [id, tokens])).toEqual([
+      ['devbox', 2040],
+      ['devbox-tailscale', 0],
+      ['macbook', 0],
+    ]);
+    expect(accounts.reduce((sum, { tokens }) => sum + tokens, 0)).toBe(2040);
+    expect(tokenDayRowsOf({ ...dayInput(machines) }).reduce((sum, { output }) => sum + output, 0)).toBe(140);
+  });
+  it('gives a machine its own whole count when it is the only one shown', () => {
+    const machines = [machineOf('macbook', [rowOf('2026-11-10T14', { session: 'a' })]), machineOf('devbox', [])];
+    machines[1]!.rows = [rowOf('2026-11-10T14', { session: 'a', output: 90 })];
+    const filter = { ...NoUsageFilter, machines: ['devbox'] };
+    expect(reportOf(machines, { filter }).total.tokens).toBe(1000);
+  });
+  it('adds rows that name no session, unless a machine repeats another number by number', () => {
+    const older = rowOf('2026-11-10T14');
+    expect(reportOf([machineOf('macbook', [older]), machineOf('twin', [older])]).total.tokens).toBe(1000);
+    const other = { ...older, output: 51 };
+    expect(reportOf([machineOf('macbook', [older]), machineOf('devbox', [other])]).total.tokens).toBe(2001);
   });
   it('gives shares that add up to 100', () => {
     const thirds = machineOf('macbook', [

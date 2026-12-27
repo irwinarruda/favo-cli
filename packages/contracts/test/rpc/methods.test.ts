@@ -36,8 +36,9 @@ import { replaceFavo } from '#contracts/rpc/updates/replace-favo';
 import { startProviderUpdates } from '#contracts/rpc/updates/start-provider-updates';
 import { keepTokenUsage } from '#contracts/rpc/usage/keep-token-usage';
 import { readKeptTokenUsage } from '#contracts/rpc/usage/read-kept-token-usage';
+import { readSessionTokens } from '#contracts/rpc/usage/read-session-tokens';
 import { readTokenPrices } from '#contracts/rpc/usage/read-token-prices';
-import { readTokenUsage } from '#contracts/rpc/usage/read-token-usage';
+import { isTokenCount, readTokenUsage } from '#contracts/rpc/usage/read-token-usage';
 import { readUsageView } from '#contracts/rpc/usage/read-usage-view';
 import { refreshTokenPrices } from '#contracts/rpc/usage/refresh-token-prices';
 import { saveUsageView } from '#contracts/rpc/usage/save-usage-view';
@@ -237,6 +238,19 @@ describe('token usage', () => {
     expect(readTokenUsage.result.safeParse({ ...usage, rows: [{ ...row, text: 'hello' }] }).success).toBe(false);
     expect(keepTokenUsage.params.safeParse({ id: 'devbox', usage }).success).toBe(true);
     expect(keepTokenUsage.params.safeParse({ usage }).success).toBe(false);
+  });
+  it('names the session of a row, and waits for that count as long as for the older one', () => {
+    expect(readSessionTokens.routing).toBe('machine');
+    expect(readSessionTokens.params.safeParse({ isFresh: true }).success).toBe(true);
+    expect(readSessionTokens.params.safeParse({ isFresh: true, account: 'work' }).success).toBe(false);
+    const named = { ...usage, rows: [{ ...row, session: 'session-a' }] };
+    expect(readSessionTokens.result.safeParse(named).success).toBe(true);
+    expect(readSessionTokens.result.safeParse({ ...usage, rows: [{ ...row, session: 1 }] }).success).toBe(false);
+    expect(readSessionTokens.result.safeParse({ ...usage, rows: [{ ...row, requests: 'a:1' }] }).success).toBe(false);
+    for (const { name: method } of [readTokenUsage, readSessionTokens]) {
+      expect(isTokenCount({ method, params: { isFresh: true } })).toBe(true);
+      expect(isTokenCount({ method, params: { isFresh: false } })).toBe(false);
+    }
   });
   it('asks for the prices of some models, and parses rates or none at all', () => {
     const rate = { input: 0.000003, output: 0.000015, cacheRead: 0.0000003, cacheWrite: 0.00000375 };

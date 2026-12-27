@@ -138,7 +138,8 @@ describe('a machine that cannot answer', () => {
   test('keeps its line and its last reading, faded, with how old it is', async () => {
     const app = await openTokens(() => {
       const readAt = new Date(Start.getTime() - 3 * Day).toISOString();
-      mockDb.keptTokenUsage.studio = { ...mockDb.tokenUsage.devbox!, readAt };
+      const rows = mockDb.tokenUsage.devbox!.rows.map((row) => ({ ...row, session: 'on-studio' }));
+      mockDb.keptTokenUsage.studio = { rows, skippedRecords: 0, readAt };
     });
     const studio = app.state.tokenReport.machines.find(({ name }) => name === 'studio');
     expect(studio).toMatchObject({ note: 'offline, last read 3d ago', isFaded: true, tokens: 108_000_000 });

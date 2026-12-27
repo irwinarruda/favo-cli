@@ -8,7 +8,14 @@ import {
   type TokenRate,
   typeCostsOf,
 } from '#domain/usage/token-prices';
-import { hourOf, processedTokensOf, type TokenCounts, type TokenUsageRow } from '#domain/usage/token-usage';
+import {
+  hourOf,
+  processedTokensOf,
+  startSessionsOnce,
+  type TokenCounts,
+  type TokenUsageRow,
+  workKeyOf,
+} from '#domain/usage/token-usage';
 import { type UsageFilter, UsagePeriod } from '#domain/usage/usage-view';
 
 const HourMs = 3_600_000;
@@ -269,20 +276,37 @@ function scan(input: Omit<TokenReportInput, 'metric' | 'accountNames'>, visit: (
   const since = window.unit === TokenWindowUnit.days ? shiftDay(until, 1 - window.length) : '';
   const firstHour = window.unit === TokenWindowUnit.hours ? thisHour - (window.length - 1) * HourMs : 0;
   const rates = new Map<string, TokenRate | undefined>();
-  for (const machine of machines) {
-    if (filter.machines.includes(machine.id)) continue;
-    for (const row of machine.rows) {
-      if (filter.accounts.includes(row.account) || filter.providers.includes(row.provider)) continue;
-      const at = Date.parse(row.hour);
-      const { day, hour } = localOf(at);
-      const isInside = window.unit === TokenWindowUnit.hours ? at >= firstHour && at <= thisHour : day >= since;
-      if (!isInside || day > until) continue;
-      const rateKey = `${row.provider}\n${row.model}`;
-      if (!rates.has(rateKey)) rates.set(rateKey, findTokenRate(prices.rates, row.model, row.provider));
-      visit({ machine, row, at, day, hour, rate: rates.get(rateKey) });
-    }
+  const shown = machines.filter(({ id }) => !filter.machines.includes(id));
+  for (const { machine, row } of rowsCountedOnce(shown)) {
+    if (filter.accounts.includes(row.account) || filter.providers.includes(row.provider)) continue;
+    const at = Date.parse(row.hour);
+    const { day, hour } = localOf(at);
+    const isInside = window.unit === TokenWindowUnit.hours ? at >= firstHour && at <= thisHour : day >= since;
+    if (!isInside || day > until) continue;
+    const rateKey = `${row.provider}\n${row.model}`;
+    if (!rates.has(rateKey)) rates.set(rateKey, findTokenRate(prices.rates, row.model, row.provider));
+    visit({ machine, row, at, day, hour, rate: rates.get(rateKey) });
   }
   return { until };
+}
+
+function rowsCountedOnce(machines: TokenMachine[]) {
+  const fullest = new Map<string, { machine: TokenMachine; tokens: number }>();
+  for (const machine of machines) {
+    const held = new Map<string, number>();
+    for (const row of machine.rows) {
+      const key = workKeyOf(row);
+      held.set(key, (held.get(key) ?? 0) + processedTokensOf(row));
+    }
+    for (const [key, tokens] of held) {
+      if (tokens > (fullest.get(key)?.tokens ?? -1)) fullest.set(key, { machine, tokens });
+    }
+  }
+  const kept = machines.flatMap((machine) =>
+    machine.rows.filter((row) => fullest.get(workKeyOf(row))?.machine === machine).map((row) => ({ machine, row }))
+  );
+  const rows = startSessionsOnce(kept.map(({ row }) => row));
+  return kept.map(({ machine }, index) => ({ machine, row: rows[index]! }));
 }
 
 function localClockOf(timeZone: string) {

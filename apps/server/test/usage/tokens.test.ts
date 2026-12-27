@@ -1,4 +1,17 @@
-import { describe, expect, it } from 'bun:test';
+import { afterAll, describe, expect, it } from 'bun:test';
+import {
+  copyFileSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createAccount } from '@favo/contracts/rpc/accounts/create-account';
 import { renameAccount } from '@favo/contracts/rpc/accounts/rename-account';
 import { addMachine } from '@favo/contracts/rpc/machines/add-machine';
@@ -8,6 +21,7 @@ import { readTokenUsage } from '@favo/contracts/rpc/usage/read-token-usage';
 import { DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { TokenUsageVersion } from '@favo/domain/usage/token-usage';
 import { createTestServer, Home } from '#test/support/test-server';
+import { DiskTokenLogs } from '@/modules/usage/gateways/disk.token-logs';
 import { RpcRouter } from '@/shared/rpc/rpc-router';
 
 const ClaudeLogs = `${Home}/.claude/projects/-home-bee-hive`;
@@ -390,6 +404,143 @@ describe('a log two accounts can reach', () => {
   });
 });
 
+describe('a thread that changes place between two counts', () => {
+  const Later = '2026-10-30T18:05:00.000Z';
+  const Thread = [claudeLine('one', 40), claudeLine('two', 60, { timestamp: Later })];
+
+  async function serverWithWork() {
+    const server = createTestServer();
+    await server.client.call(createAccount, { name: 'work' });
+    async function total() {
+      const { rows } = await server.client.call(readTokenUsage, { isFresh: true });
+      return rows.reduce((sum, row) => [sum[0]! + row.output, sum[1]! + row.sessions], [0, 0]);
+    }
+    return { ...server, total };
+  }
+
+  it.each([
+    ['from personal to a cell', ClaudeLogs, WorkLogs],
+    ['from a cell to personal', WorkLogs, ClaudeLogs],
+  ])('is counted once when its log moves %s', async (_name, from, to) => {
+    const { tokenLogs, total } = await serverWithWork();
+    tokenLogs.write(`${from}/one.jsonl`, Thread, 100);
+    expect(await total()).toEqual([100, 1]);
+    tokenLogs.remove(`${from}/one.jsonl`);
+    tokenLogs.write(`${to}/one.jsonl`, [...Thread, claudeLine('three', 5, { timestamp: Later })], 200);
+    expect(await total()).toEqual([105, 1]);
+    expect(await total()).toEqual([105, 1]);
+  });
+  it('gives each account its own requests when a thread fails over with a copy of its history', async () => {
+    const { client, tokenLogs, total } = await serverWithWork();
+    tokenLogs.write(`${ClaudeLogs}/one.jsonl`, Thread, 100);
+    await total();
+    tokenLogs.write(`${WorkLogs}/one.jsonl`, [...Thread, claudeLine('three', 5, { timestamp: Later })], 200);
+    const { rows } = await client.call(readTokenUsage, { isFresh: true });
+    expect(rows.map(({ account, output, sessions }) => [account, output, sessions])).toEqual([
+      ['personal', 40, 1],
+      ['personal', 60, 0],
+      ['work', 5, 0],
+    ]);
+  });
+  it('is counted once when the logs of a cell join a folder that the cell then links', async () => {
+    const { tokenLogs, total } = await serverWithWork();
+    tokenLogs.write(`${WorkLogs}/one.jsonl`, Thread);
+    expect(await total()).toEqual([100, 1]);
+    tokenLogs.remove(`${WorkLogs}/one.jsonl`);
+    tokenLogs.write(`${ClaudeLogs}/one.jsonl`, Thread);
+    tokenLogs.link(`${Home}/.favo/accounts/work/claude/projects`, `${Home}/.claude/projects`);
+    expect(await total()).toEqual([100, 1]);
+  });
+  it('is counted once when an account that comes first links the same shared folder', async () => {
+    const { client, tokenLogs, total } = await serverWithWork();
+    tokenLogs.write('/mnt/shared/one.jsonl', Thread);
+    tokenLogs.link(WorkLogs, '/mnt/shared');
+    expect(await total()).toEqual([100, 1]);
+    await client.call(createAccount, { name: 'alt' });
+    tokenLogs.link(WorkLogs.replace('/work/', '/alt/'), '/mnt/shared');
+    expect(await total()).toEqual([100, 1]);
+    tokenLogs.link(ClaudeLogs, '/mnt/shared');
+    expect(await total()).toEqual([100, 1]);
+  });
+  it.each([
+    ['the copy looks older', 300, 200],
+    ['both files say the same', 100, 100],
+    ['neither file says', undefined, undefined],
+  ])('is counted once when a copy shows up and %s', async (_name, original, copy) => {
+    const { tokenLogs, total } = await serverWithWork();
+    tokenLogs.write(`${WorkLogs}/one.jsonl`, Thread, original);
+    expect(await total()).toEqual([100, 1]);
+    tokenLogs.write(`${ClaudeLogs}/one.jsonl`, Thread, copy);
+    expect(await total()).toEqual([100, 1]);
+  });
+  it('is counted once when the log of a fork outlives the one it copied, with a new time on its last line', async () => {
+    const { tokenLogs, total } = await serverWithWork();
+    const fork = { sessionId: 'session-fork', forkedFrom: { sessionId: 'session-a', messageUuid: 'u' } };
+    tokenLogs.write(`${ClaudeLogs}/one.jsonl`, Thread);
+    tokenLogs.write(`${ClaudeLogs}/0-fork.jsonl`, [
+      claudeLine('one', 40, fork),
+      claudeLine('two', 60, { ...fork, timestamp: '2026-10-30T20:05:00.000Z' }),
+    ]);
+    expect(await total()).toEqual([100, 1]);
+    tokenLogs.remove(`${ClaudeLogs}/one.jsonl`);
+    expect(await total()).toEqual([100, 1]);
+  });
+  it('is one session, whichever of its logs is gone or could not be read', async () => {
+    const { tokenLogs, total } = await serverWithWork();
+    const main = `${ClaudeLogs}/one.jsonl`;
+    tokenLogs.write(main, [claudeLine('one', 40)]);
+    tokenLogs.write(`${ClaudeLogs}/one/subagents/agent-a.jsonl`, [claudeLine('two', 60, { timestamp: Later })]);
+    tokenLogs.unreadable.push(main);
+    expect(await total()).toEqual([60, 1]);
+    tokenLogs.unreadable.splice(0);
+    expect(await total()).toEqual([100, 1]);
+    tokenLogs.remove(main);
+    expect(await total()).toEqual([100, 1]);
+  });
+  it('is counted once in Codex, OpenCode and Antigravity too', async () => {
+    const { tokenLogs, total } = await serverWithWork();
+    const step = {
+      type: 'PLANNER_RESPONSE',
+      step_index: 1,
+      created_at: Later,
+      model: 'gemini-test-1',
+      output_tokens: 20,
+    };
+    tokenLogs.write(`${CodexLogs}/${Rollout}`, codexRollout(70));
+    tokenLogs.writeTable(OpencodeDatabase, 'message', [opencodeRow('one', 40)]);
+    tokenLogs.write(AntigravityTranscript, [step]);
+    const before = await total();
+    expect(before).toEqual([135, 3]);
+    for (const path of [`${CodexLogs}/${Rollout}`, OpencodeDatabase, AntigravityTranscript]) tokenLogs.remove(path);
+    tokenLogs.write(`${WorkCodexLogs}/${Rollout}.zst`, codexRollout(70));
+    tokenLogs.writeTable(WorkOpencodeDatabase, 'message', [opencodeRow('one', 40)]);
+    tokenLogs.write(WorkAntigravityTranscript.replace('conv-2', 'conv-1'), [step]);
+    expect(await total()).toEqual(before);
+  });
+  it('counts requests without an id the same however many times it looks', async () => {
+    const { tokenLogs, total } = await serverWithWork();
+    const line = claudeLine('one', 40);
+    const bare = { ...line, requestId: undefined, message: { ...line.message, id: undefined } };
+    tokenLogs.write(`${ClaudeLogs}/one.jsonl`, [bare, bare]);
+    for (const _look of [1, 2, 3]) expect(await total()).toEqual([80, 1]);
+  });
+  it('counts a Codex thread resumed as another account once, with what it did there', async () => {
+    const { tokenLogs, total } = await serverWithWork();
+    const usage = { input_tokens: 0, output_tokens: 5, total_tokens: 5 };
+    const totals = { input_tokens: 1000, cached_input_tokens: 800, output_tokens: 75, total_tokens: 1075 };
+    const next = {
+      timestamp: Later,
+      type: 'event_msg',
+      payload: { type: 'token_count', info: { last_token_usage: usage, total_token_usage: totals } },
+    };
+    tokenLogs.write(`${CodexLogs}/${Rollout}`, codexRollout(70), 100);
+    tokenLogs.write(`${WorkCodexLogs}/${Rollout}`, [...codexRollout(70), next], 200);
+    expect(await total()).toEqual([75, 1]);
+  });
+});
+
+type Counted = { session: string; requests: string };
+
 describe('what the record remembers about the logs', () => {
   async function serverWithWork() {
     const server = serverWithLogs();
@@ -401,26 +552,15 @@ describe('what the record remembers about the logs', () => {
     return JSON.parse((await fileSystem.readText(paths.tokenUsageFile))!);
   }
 
-  it('writes down which hours each log fed', async () => {
+  it('writes down each request it counted, without the ids the provider gave it', async () => {
     const server = serverWithLogs();
     await server.client.call(readTokenUsage, { isFresh: true });
-    expect(await recordOf(server)).toMatchObject({
-      goneHours: [],
-      owners: { claude: {}, codex: {} },
-      logs: {
-        [`${ClaudeLogs}/one.jsonl`]: { provider: 'claude', hours: { personal: ['2026-10-30T14:00:00.000Z'] } },
-        [`${CodexLogs}/${Rollout}`]: { provider: 'codex', hours: { personal: ['2026-10-30T16:00:00.000Z'] } },
-      },
-    });
-  });
-  it('moves the hours of a log that is gone out of the logs it holds', async () => {
-    const server = serverWithLogs();
-    await server.client.call(readTokenUsage, { isFresh: true });
-    server.tokenLogs.remove(`${ClaudeLogs}/one.jsonl`);
-    await server.client.call(readTokenUsage, { isFresh: true });
-    const record = await recordOf(server);
-    expect(Object.keys(record.logs)).toEqual([`${CodexLogs}/${Rollout}`]);
-    expect(record.goneHours).toEqual([{ account: 'personal', provider: 'claude', hour: '2026-10-30T14:00:00.000Z' }]);
+    const { rows } = await recordOf(server);
+    expect(rows.map(({ session, requests }: Counted) => [session, requests.split(' ').length])).toEqual([
+      ['session-a', 2],
+      ['session-c', 1],
+    ]);
+    expect(JSON.stringify(rows)).not.toContain('msg_one');
   });
   it('lets a later reader lower an hour whose logs are all on disk, and not one a deleted log fed', async () => {
     const server = serverWithLogs();
@@ -429,7 +569,10 @@ describe('what the record remembers about the logs', () => {
     tokenLogs.write(`${ClaudeLogs}/later.jsonl`, [claudeLine('later', 5, later)]);
     await client.call(readTokenUsage, { isFresh: true });
     const record = await recordOf(server);
-    const rows = record.rows.map((row: { output: number }) => ({ ...row, output: row.output + 900 }));
+    const rows = record.rows.map((row: Counted) => ({
+      ...row,
+      requests: row.requests.replaceAll(/\d+(?= |$)/g, (n) => `${+n + 900}`),
+    }));
     await fileSystem.replaceText(paths.tokenUsageFile, JSON.stringify({ ...record, version: 99, rows }));
     tokenLogs.remove(`${ClaudeLogs}/later.jsonl`);
     const after = await client.call(readTokenUsage, { isFresh: true });
@@ -444,10 +587,6 @@ describe('what the record remembers about the logs', () => {
     const { client, tokenLogs } = server;
     tokenLogs.write(`${WorkLogs}/one.jsonl`, [claudeLine('one', 40), claudeLine('two', 60)]);
     const first = await client.call(readTokenUsage, { isFresh: true });
-    expect((await recordOf(server)).owners.claude).toEqual({
-      'msg_one:req_one': 'personal',
-      'msg_two:req_two': 'personal',
-    });
     tokenLogs.remove(`${ClaudeLogs}/one.jsonl`);
     const second = await client.call(readTokenUsage, { isFresh: true });
     expect(second.rows).toEqual(first.rows);
@@ -458,21 +597,24 @@ describe('what the record remembers about the logs', () => {
     const { client, tokenLogs } = server;
     tokenLogs.write(`${WorkCodexLogs}/${Rollout}.zst`, codexRollout(70));
     const first = await client.call(readTokenUsage, { isFresh: true });
-    expect((await recordOf(server)).owners.codex).toEqual({ [Rollout]: 'personal' });
     tokenLogs.remove(`${CodexLogs}/${Rollout}`);
     const second = await client.call(readTokenUsage, { isFresh: true });
     expect(second.rows).toEqual(first.rows);
   });
-  it('forgets who owns a request once no log holds it', async () => {
+  it('counts a request once when a log comes back in another account after every copy was gone', async () => {
     const server = await serverWithWork();
     const { client, tokenLogs } = server;
     tokenLogs.write(`${WorkLogs}/one.jsonl`, [claudeLine('one', 40)]);
     await client.call(readTokenUsage, { isFresh: true });
     tokenLogs.remove(`${ClaudeLogs}/one.jsonl`);
     tokenLogs.remove(`${WorkLogs}/one.jsonl`);
+    await client.call(readTokenUsage, { isFresh: true });
+    tokenLogs.write(`${WorkLogs}/back.jsonl`, [claudeLine('one', 40), claudeLine('two', 60)]);
     const { rows } = await client.call(readTokenUsage, { isFresh: true });
-    expect((await recordOf(server)).owners.claude).toEqual({});
-    expect(rows[0]).toMatchObject({ account: 'personal', output: 100 });
+    expect(rows.map(({ account, output }) => [account, output])).toEqual([
+      ['personal', 100],
+      ['personal', 70],
+    ]);
   });
   it('reads the record of the version before, and starts remembering from there', async () => {
     const server = serverWithLogs();
@@ -484,8 +626,118 @@ describe('what the record remembers about the logs', () => {
     const after = await client.call(readTokenUsage, { isFresh: true });
     expect(after.rows).toEqual([august, ...rows]);
     const record = await recordOf(server);
-    expect(record).toMatchObject({ version: 3, goneHours: [{ account: 'personal', hour: august.hour }] });
-    expect(Object.keys(record.logs)).toHaveLength(2);
+    expect(record).toMatchObject({
+      version: TokenUsageVersion,
+      rows: [august, rows[0], { session: 'session-a' }, rows[1], { session: 'session-c' }],
+    });
+    expect((await client.call(readTokenUsage, { isFresh: true })).rows).toEqual(after.rows);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('a thread shared on a real disk', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'favo-shared-')));
+  afterAll(() => rmSync(home, { recursive: true, force: true }));
+
+  it.each(['symlink', 'hard link', 'copy', 'move'])('is counted once through a %s', async (way) => {
+    const root = join(home, way.replace(' ', '-'));
+    const server = createTestServer({ home: root, tokenLogs: new DiskTokenLogs(process.platform) });
+    await server.client.call(createAccount, { name: 'work' });
+    const personal = join(root, '.claude/projects/hive');
+    const work = join(root, '.favo/accounts/work/claude/projects/hive');
+    const log = join(personal, 'one.jsonl');
+    const shared = join(work, 'one.jsonl');
+    mkdirSync(personal, { recursive: true });
+    mkdirSync(work, { recursive: true });
+    writeFileSync(log, `${JSON.stringify(claudeLine('one', 40))}\n`);
+    async function total() {
+      const { rows } = await server.client.call(readTokenUsage, { isFresh: true });
+      return rows.map(({ account, output, sessions }) => [account, output, sessions]);
+    }
+    expect(await total()).toEqual([['personal', 40, 1]]);
+    if (way === 'symlink') symlinkSync(log, shared);
+    if (way === 'hard link') linkSync(log, shared);
+    if (way === 'copy') copyFileSync(log, shared);
+    if (way === 'move') renameSync(log, shared);
+    expect(await total()).toEqual([['personal', 40, 1]]);
+    if (way === 'hard link' || way === 'copy') rmSync(log);
+    expect(await total()).toEqual([['personal', 40, 1]]);
+  });
+});
+
+describe('a record written before requests had an id', () => {
+  const hour = '2026-10-30T14:00:00.000Z';
+  const cell = { hour, provider: 'claude', model: 'claude-test-1', input: 20, cacheRead: 2000, cacheWrite: 200 };
+
+  async function serverWithRecord(rows: unknown[], owners = {}) {
+    const server = createTestServer();
+    const { client, fileSystem, paths } = server;
+    await client.call(createAccount, { name: 'work' });
+    const record = { version: 3, rows, skippedRecords: 0, logs: {}, goneHours: [], owners };
+    await fileSystem.replaceText(paths.tokenUsageFile, JSON.stringify(record));
+    async function outputs() {
+      const { rows } = await client.call(readTokenUsage, { isFresh: true });
+      return rows.map(({ account, output, sessions }) => [account, output, sessions]);
+    }
+    return { ...server, outputs };
+  }
+
+  it('keeps the owner it wrote down for a copied request whose first log is gone', async () => {
+    const mixed = { ...cell, account: 'personal', output: 107, sessions: 2 };
+    const owners = { claude: { 'msg_one:req_one': 'personal', 'msg_two:req_two': 'personal' } };
+    const { tokenLogs, outputs } = await serverWithRecord([mixed], owners);
+    tokenLogs.write(`${WorkLogs}/one.jsonl`, [claudeLine('one', 40), claudeLine('two', 60)]);
+    expect(await outputs()).toEqual([['personal', 107, 2]]);
+    expect(await outputs()).toEqual([['personal', 107, 2]]);
+  });
+  it('keeps the owner it wrote down for a copied Codex rollout', async () => {
+    const codex = { ...cell, hour: '2026-10-30T16:00:00.000Z', provider: 'codex', model: 'gpt-test-1' };
+    const row = { ...codex, account: 'personal', input: 200, cacheRead: 900, cacheWrite: 0, output: 77, sessions: 2 };
+    const { tokenLogs, outputs } = await serverWithRecord([row], { codex: { [Rollout]: 'personal' } });
+    tokenLogs.write(`${WorkCodexLogs}/${Rollout}.zst`, codexRollout(70));
+    expect(await outputs()).toEqual([['personal', 77, 2]]);
+  });
+  it('does not count an hour again once a log it could not read at first can be read', async () => {
+    const { tokenLogs, outputs } = await serverWithRecord([{ ...cell, account: 'personal', output: 107, sessions: 2 }]);
+    tokenLogs.write(`${ClaudeLogs}/one.jsonl`, [claudeLine('one', 40), claudeLine('two', 60)]);
+    tokenLogs.unreadable.push(`${ClaudeLogs}/one.jsonl`);
+    expect(await outputs()).toEqual([['personal', 107, 2]]);
+    tokenLogs.unreadable.splice(0);
+    expect(await outputs()).toEqual([['personal', 107, 2]]);
+  });
+  it('keeps that owner until it could read every log', async () => {
+    const owners = { claude: { 'msg_one:req_one': 'personal', 'msg_two:req_two': 'personal' } };
+    const { tokenLogs, outputs } = await serverWithRecord(
+      [{ ...cell, account: 'personal', output: 107, sessions: 2 }],
+      owners
+    );
+    tokenLogs.write(`${WorkLogs}/one.jsonl`, [claudeLine('one', 40), claudeLine('two', 60)]);
+    tokenLogs.unreadable.push(`${WorkLogs}/one.jsonl`);
+    expect(await outputs()).toEqual([['personal', 107, 2]]);
+    tokenLogs.unreadable.splice(0);
+    expect(await outputs()).toEqual([['personal', 107, 2]]);
+  });
+  it('keeps the sessions of an hour when only one of their logs is left', async () => {
+    const opus = { ...cell, account: 'personal', model: 'claude-z', output: 100, sessions: 2 };
+    const { tokenLogs, outputs } = await serverWithRecord([
+      opus,
+      { ...opus, model: 'claude-a', output: 9, sessions: 0 },
+    ]);
+    const byModel = (id: string, output: number, model: string, minute: string) => {
+      const line = claudeLine(id, output, { timestamp: `2026-10-30T14:${minute}:00.000Z` });
+      return { ...line, message: { ...line.message, model } };
+    };
+    tokenLogs.write(`${ClaudeLogs}/one.jsonl`, [
+      byModel('one', 40, 'claude-z', '05'),
+      byModel('two', 9, 'claude-a', '40'),
+    ]);
+    const sessions = (await outputs()).reduce((sum, [, , count]) => sum + Number(count), 0);
+    expect(sessions).toBe(2);
+  });
+  it('corrects a thread it counted under two accounts', async () => {
+    const twice = ['personal', 'work'].map((account) => ({ ...cell, account, output: 100, sessions: 1 }));
+    const { tokenLogs, outputs } = await serverWithRecord(twice);
+    tokenLogs.write(`${WorkLogs}/one.jsonl`, [claudeLine('one', 40), claudeLine('two', 60)]);
+    expect(await outputs()).toEqual([['work', 100, 1]]);
   });
 });
 
@@ -575,7 +827,6 @@ describe('a log that did not change', () => {
       expect(rows[0]).toMatchObject({ output: 100 });
       expect(skippedRecords).toBe(1);
       expect(server.tokenLogs.reads).toHaveLength(count);
-      expect(JSON.parse((await recordOf(server))!).logs).toEqual({});
     }
   });
   it('is forgotten once it is gone, and its hours stay', async () => {
@@ -649,7 +900,9 @@ describe('the record', () => {
     const reads = tokenLogs.reads.length;
     expect(await client.call(readTokenUsage, { isFresh: false })).toEqual(read);
     expect(tokenLogs.reads).toHaveLength(reads);
-    expect(JSON.parse((await fileSystem.readText(paths.tokenUsageFile))!)).toMatchObject({ version: 3 });
+    expect(JSON.parse((await fileSystem.readText(paths.tokenUsageFile))!)).toMatchObject({
+      version: TokenUsageVersion,
+    });
   });
   it('keeps an hour whose logs are gone', async () => {
     const { client, tokenLogs } = serverWithLogs();

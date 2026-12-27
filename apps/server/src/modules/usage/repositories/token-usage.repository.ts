@@ -1,16 +1,15 @@
 import { assertDomain, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { parseJson } from '@favo/domain/shared/parse-json';
-import { TokenLogIndex } from '@favo/domain/usage/token-log-files';
-import { MachineTokenUsage, TokenHour, TokenOwners } from '@favo/domain/usage/token-usage';
+import { CountedTokenRow, MachineTokenUsage, TokenOwners } from '@favo/domain/usage/token-usage';
 import { z } from 'zod';
 import type { FileSystem } from '@/modules/system/gateways/file-system';
 import type { FavoPaths } from '@/shared/config/favo-paths';
 
-const TokenUsageRecord = MachineTokenUsage.extend({
+const TokenUsageRecord = z.object({
+  ...MachineTokenUsage.shape,
   version: z.number(),
-  logs: TokenLogIndex.default({}),
-  goneHours: z.array(TokenHour).default([]),
-  owners: TokenOwners.default({}),
+  rows: z.array(CountedTokenRow),
+  owners: TokenOwners.optional(),
 });
 export type TokenUsageRecord = z.infer<typeof TokenUsageRecord>;
 

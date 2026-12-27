@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { readClaudeTokenLine } from '#domain/usage/claude-token-log';
-import { createTokenReading, tokenRowsOf } from '#domain/usage/token-usage';
-import { ledgerOf } from './ledger-of';
+import { createTokenReading } from '#domain/usage/token-usage';
+import { hoursOf, ledgerOf } from './ledger-of';
 
 type Usage = Record<string, unknown>;
 
@@ -29,10 +29,22 @@ function read(...lines: string[]) {
   const reading = createTokenReading();
   for (const line of lines) readClaudeTokenLine(reading, line);
   const ledger = ledgerOf('work', reading);
-  return { ledger, rows: tokenRowsOf(ledger, 'claude') };
+  return { ledger, rows: hoursOf(ledger, 'claude') };
 }
 
 describe('a Claude Code log', () => {
+  it('counts the lines a fork copied under the session they came from', () => {
+    const copied = { sessionId: 'session-fork', forkedFrom: { sessionId: 'session-a', messageUuid: 'u' } };
+    const { rows } = read(
+      lineOf('one', usageOf(10, 2000, 300, 40)),
+      lineOf('one', usageOf(10, 2000, 300, 40), { ...copied, timestamp: '2026-11-10T18:05:00.000Z' })
+    );
+    expect(rows).toMatchObject([{ hour: '2026-11-10T14:00:00.000Z', output: 40, sessions: 1 }]);
+    const reading = createTokenReading();
+    readClaudeTokenLine(reading, lineOf('one', usageOf(10, 2000, 300, 40), copied));
+    readClaudeTokenLine(reading, lineOf('two', usageOf(10, 2000, 300, 40), { sessionId: 'session-fork' }));
+    expect(reading.entries.map(({ session }) => session)).toEqual(['session-a', 'session-fork']);
+  });
   it('reads the four numbers of an assistant message', () => {
     const { rows } = read(lineOf('one', usageOf(10, 2000, 300, 40)));
     expect(rows).toEqual([

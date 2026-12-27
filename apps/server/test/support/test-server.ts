@@ -14,6 +14,7 @@ import { MemoryFileSystem } from '@/modules/system/gateways/memory.file-system';
 import { ScriptedProcessRunner } from '@/modules/system/gateways/scripted.process-runner';
 import { MemoryTokenLogs } from '@/modules/usage/gateways/memory.token-logs';
 import { ScriptedPriceSource } from '@/modules/usage/gateways/scripted.price-source';
+import type { TokenLogs } from '@/modules/usage/gateways/token-logs';
 import { createServer } from '@/server';
 import { favoPathsOf } from '@/shared/config/favo-paths';
 
@@ -33,6 +34,7 @@ type TestServerOptions = {
   binary?: string;
   shellVariables?: Record<string, string>;
   refreshedPath?: string;
+  tokenLogs?: TokenLogs;
 };
 
 class FixedShellEnvironment extends InheritedShellEnvironment {
@@ -93,7 +95,7 @@ export function createTestServer(options: TestServerOptions = {}) {
       releaseAssets,
       desktopApps,
       herdr,
-      tokenLogs,
+      tokenLogs: options.tokenLogs ?? tokenLogs,
       priceSource,
     },
     {

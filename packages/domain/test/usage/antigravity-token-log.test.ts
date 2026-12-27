@@ -4,8 +4,8 @@ import {
   antigravityTokenFolderOf,
   readAntigravityTokenLine,
 } from '#domain/usage/antigravity-token-log';
-import { createTokenReading, tokenRowsOf } from '#domain/usage/token-usage';
-import { ledgerOf } from './ledger-of';
+import { createTokenReading } from '#domain/usage/token-usage';
+import { hoursOf, ledgerOf } from './ledger-of';
 
 function plannerLine(overrides: Record<string, unknown> = {}) {
   return JSON.stringify({
@@ -63,7 +63,7 @@ describe('reading Antigravity token lines', () => {
       })
     );
     expect(reading.skipped).toBe(0);
-    expect(tokenRowsOf(ledgerOf('personal', reading), 'antigravity')).toEqual([
+    expect(hoursOf(ledgerOf('personal', reading), 'antigravity')).toEqual([
       {
         hour: '2026-11-21T22:00:00.000Z',
         account: 'personal',
@@ -81,7 +81,7 @@ describe('reading Antigravity token lines', () => {
     const reading = createTokenReading();
     readAntigravityTokenLine(reading, 'conv-1', plannerLine({ step_index: 1, output_tokens: 100 }));
     readAntigravityTokenLine(reading, 'conv-1', plannerLine({ step_index: 1, output_tokens: 292 }));
-    expect(tokenRowsOf(ledgerOf('personal', reading), 'antigravity')[0]).toMatchObject({ output: 292, sessions: 1 });
+    expect(hoursOf(ledgerOf('personal', reading), 'antigravity')[0]).toMatchObject({ output: 292, sessions: 1 });
   });
   it('ignores non-planner lines and steps with no tokens, time or model', () => {
     const reading = createTokenReading();
@@ -94,13 +94,13 @@ describe('reading Antigravity token lines', () => {
     readAntigravityTokenLine(reading, 'conv-1', plannerLine({ model: '' }));
     readAntigravityTokenLine(reading, 'conv-1', plannerLine({ created_at: 'not a date' }));
     expect(reading.skipped).toBe(0);
-    expect(tokenRowsOf(ledgerOf('personal', reading), 'antigravity')).toEqual([]);
+    expect(hoursOf(ledgerOf('personal', reading), 'antigravity')).toEqual([]);
   });
   it('counts broken json and absurd token counts as skipped', () => {
     const reading = createTokenReading();
     readAntigravityTokenLine(reading, 'conv-1', '{"type":"PLANNER_RESPONSE"');
     readAntigravityTokenLine(reading, 'conv-1', plannerLine({ output_tokens: 1e30 }));
     expect(reading.skipped).toBe(2);
-    expect(tokenRowsOf(ledgerOf('personal', reading), 'antigravity')).toEqual([]);
+    expect(hoursOf(ledgerOf('personal', reading), 'antigravity')).toEqual([]);
   });
 });
