@@ -46,7 +46,10 @@ export const createSelectionService: ServiceCreator<SelectionService> = (set, ge
   selectedRowKey: undefined,
   inspection: undefined,
   selectRow(key) {
-    set({ selectedRowKey: key, inspection: undefined });
+    set((state) => ({
+      selectedRowKey: key,
+      inspection: key === state.selectedRow?.key ? state.inspection : undefined,
+    }));
   },
   moveRow(delta) {
     const { combRows, selectedRow, selectRow } = get();

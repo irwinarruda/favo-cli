@@ -329,6 +329,7 @@ Providers are `claude`, `codex`, `agy` and `opencode`. Most commands take `--mac
 | `x`                 | delete the selected cell            |
 | `H` / `f`           | hide / show providers               |
 | `m`                 | add a machine                       |
+| `M`                 | move a machine in the list          |
 | `S`                 | open a shell on a machine           |
 | `i`                 | install or update favo on a machine |
 | `U`                 | update favo on every machine        |
@@ -338,6 +339,8 @@ Providers are `claude`, `codex`, `agy` and `opencode`. Most commands take `--mac
 | `t`                 | pick a theme                        |
 | `?`                 | help                                |
 | `q`                 | quit                                |
+
+`M` picks up the machine you are on. Move it with the arrows or `j` `k`, then press `enter` or `M` again to save, or `esc` to put it back. This computer can move too. `favo list`, `favo machine list` and the Limits page follow the same order. Tokens and Cost still show the machine that used the most first.
 
 The base cell can be renamed but never deleted. A rename only changes the name you see, so logins, threads and paths keep working.
 

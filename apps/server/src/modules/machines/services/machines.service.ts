@@ -13,6 +13,7 @@ import {
   type Machine,
   MachineState,
   machineNameFromTarget,
+  orderMachines,
 } from '@favo/domain/machines/machine';
 import { detectRemoteSystem, ProbeCommands } from '@favo/domain/machines/remote-commands';
 import { stripControlCharacters } from '@favo/domain/shared/control-characters';
@@ -43,7 +44,7 @@ export class MachinesService {
 
   async list() {
     const local: Machine = { id: LocalMachineId, name: this.host.hostname, isLocal: true };
-    return [local, ...(await this.machines.list())];
+    return this.machines.listWith(local);
   }
 
   async add(input: { target: string; name?: string }) {
@@ -68,7 +69,13 @@ export class MachinesService {
   async remove(id: string) {
     await this.requireRemote(id);
     this.remotes.close(id);
-    await this.machines.remove(id);
+    const machines = await this.list();
+    await this.machines.replaceAll(machines.filter((machine) => machine.id !== id));
+    return {};
+  }
+
+  async reorder(ids: string[]) {
+    await this.machines.replaceAll(orderMachines(await this.list(), ids));
     return {};
   }
 

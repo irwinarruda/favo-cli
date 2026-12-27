@@ -81,6 +81,11 @@ export function machineNameFromTarget(target: string) {
   return host.split('.')[0]!.toLowerCase();
 }
 
+export function orderMachines<T extends { id: string }>(machines: T[], ids: string[]) {
+  const named = ids.flatMap((id) => machines.find((machine) => machine.id === id) ?? []);
+  return [...new Set([...named, ...machines])];
+}
+
 export function assetNameOn(platform: string, arch: string) {
   return platform === 'win32' ? WindowsAsset : `favo-${platform}-${arch}`;
 }

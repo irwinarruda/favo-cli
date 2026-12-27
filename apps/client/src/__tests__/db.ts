@@ -364,6 +364,8 @@ function seedDiscovered(): DiscoveredMachine[] {
 export const mockDb = {
   machines: seedMachines(),
   machineStatuses: seedMachineStatuses(),
+  machineOrderHold: undefined as Promise<void> | undefined,
+  machineOrderFailure: undefined as Error | undefined,
   accounts: seedAccounts(),
   hiddenProviders: {} as Record<string, Record<string, ProviderId[]>>,
   hiddenProviderFailures: {} as Record<string, Error>,
@@ -418,6 +420,8 @@ export const mockDb = {
   reset() {
     this.machines = seedMachines();
     this.machineStatuses = seedMachineStatuses();
+    this.machineOrderHold = undefined;
+    this.machineOrderFailure = undefined;
     this.accounts = seedAccounts();
     this.hiddenProviders = {};
     this.hiddenProviderFailures = {};

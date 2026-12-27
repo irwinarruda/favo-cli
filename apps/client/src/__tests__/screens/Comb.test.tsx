@@ -892,6 +892,135 @@ describe('adding a machine', () => {
   });
 });
 
+describe('moving a machine', () => {
+  function machinesOn(frame: string) {
+    return [...frame.matchAll(/(?:⬢|⬡|↑↓) (macbook|devbox|studio) · /g)].map(([, name]) => name);
+  }
+
+  test('picks it up with M, moves it with the arrows or j k, and saves with enter', async () => {
+    const { app, select, press, pressArrow, captureCharFrame, waitForFrame } = await open();
+    await select('machine:studio');
+    expect(captureCharFrame()).toContain('M move');
+    await press('M');
+    expect(captureCharFrame()).toContain('↑↓ studio · bee@studio · moving, 3 of 3');
+    expect(captureCharFrame()).toContain('↑ move up  ↓ move down  enter save  esc cancel');
+    expect(captureCharFrame()).not.toContain('M move');
+    await pressArrow('up', 'up');
+    expect(machinesOn(captureCharFrame())).toEqual(['studio', 'macbook', 'devbox']);
+    await press('j');
+    expect(machinesOn(captureCharFrame())).toEqual(['macbook', 'studio', 'devbox']);
+    await press('k', 'RETURN');
+    const frame = await waitForFrame((current) => current.includes('Saved the order of your machines.'));
+    expect(machinesOn(frame)).toEqual(['studio', 'macbook', 'devbox']);
+    expect(frame).not.toContain('moving');
+    expect(mockDb.machines.map(({ id }) => id)).toEqual(['studio', 'local', 'devbox']);
+    expect(app.state.selectedMachine?.id).toBe('studio');
+  });
+  test('saves with a second M', async () => {
+    const { press, waitFor } = await open();
+    await press('M', 'j', 'M');
+    await waitFor(() => mockDb.machines[1]?.id === 'local');
+  });
+  test('puts it back with escape, and saves nothing', async () => {
+    const { press, pressEscape, captureCharFrame } = await open();
+    await press('M', 'j', 'j');
+    expect(machinesOn(captureCharFrame())).toEqual(['devbox', 'studio', 'macbook']);
+    await pressEscape();
+    expect(machinesOn(captureCharFrame())).toEqual(['macbook', 'devbox', 'studio']);
+    expect(captureCharFrame()).not.toContain('moving');
+    expect(mockDb.machines.map(({ id }) => id)).toEqual(['local', 'devbox', 'studio']);
+  });
+  test('works from the key bar, and a click elsewhere launches nothing', async () => {
+    const { app, clickOn, waitFor, captureCharFrame } = await open({ width: 170, height: 36 });
+    await clickOn('M move');
+    await clickOn('bee@work.dev');
+    await clickOn('bee@work.dev');
+    await clickOn('~/.claude');
+    expect(app.state.selectedSeat?.key).toBe('seat:local/personal/claude');
+    expect(mockDb.terminalRuns).toHaveLength(0);
+    expect(mockDb.clipboard).toHaveLength(0);
+    await clickOn('move down');
+    expect(machinesOn(captureCharFrame())).toEqual(['devbox', 'macbook', 'studio']);
+    await clickOn('move up');
+    await clickOn('move down');
+    await clickOn('enter save');
+    await waitFor(() => mockDb.machines[0]?.id === 'devbox');
+  });
+  test('ignores the other keys until it is done', async () => {
+    const view = await open();
+    await view.press('M', 'q', 'X', 't', '?', 'TAB');
+    expect(view.quitCount).toBe(0);
+    expect(view.captureCharFrame()).toContain('moving');
+    expect(view.app.state.selectedMachine?.id).toBe('local');
+    await view.pressEscape();
+    await view.press('TAB');
+    expect(view.app.state.selectedMachine?.id).toBe('devbox');
+  });
+  test('says why it could not save, and lets you try again', async () => {
+    const { press, waitFor, waitForFrame } = await open();
+    mockDb.machineOrderFailure = new Error('disk full');
+    await press('M', 'j', 'RETURN');
+    expect(await waitForFrame((frame) => frame.includes('disk full'))).toContain('moving');
+    mockDb.machineOrderFailure = undefined;
+    await press('RETURN');
+    await waitFor(() => mockDb.machines[0]?.id === 'devbox');
+  });
+  test('follows the machine on a small terminal', async () => {
+    const { select, press, pressEscape, captureCharFrame } = await open({ width: 80, height: 24 });
+    await select('machine:studio');
+    await press('M', 'k', 'k');
+    expect(captureCharFrame()).toContain('↑↓ studio · bee@studio · moving');
+    expect(captureCharFrame()).toContain('enter save  esc cancel');
+    await pressEscape();
+    expect(captureCharFrame()).toContain('⬡ studio · bee@studio');
+  });
+  test.each([
+    'seat:local/personal/claude',
+    'seat:local/work/opencode',
+    'seat:devbox/personal/claude',
+    'seat:devbox/personal/opencode',
+  ])('keeps the title of a tall card in sight on a small terminal, from %s', async (key) => {
+    const { app, select, press, pressEscape, captureCharFrame } = await open({ width: 80, height: 24 });
+    await select(key);
+    await press('M');
+    for (const step of ['k', 'k', 'j', 'j', 'k']) {
+      await press(step);
+      const place = app.state.machines.findIndex(({ id }) => id === app.state.machineMove?.machineId) + 1;
+      expect(captureCharFrame()).toContain(`moving, ${place} of 3`);
+    }
+    await pressEscape();
+    expect(captureCharFrame()).toContain('▸');
+  });
+  test('leaves the keys to a dialog that opens over it', async () => {
+    const { app, press, pressEscape, waitForFrame } = await open();
+    await press('M', 'j');
+    await app.state.openThemePicker();
+    await waitForFrame((frame) => frame.includes('Tokyo Night'));
+    await press('j');
+    await pressEscape();
+    expect(app.state.isThemePickerOpen).toBe(false);
+    expect(app.state.machines.map(({ id }) => id)).toEqual(['devbox', 'local', 'studio']);
+    await pressEscape();
+    expect(app.state.machines.map(({ id }) => id)).toEqual(['local', 'devbox', 'studio']);
+  });
+  test('waits while a desktop app is opening, from the key bar too', async () => {
+    const { app, clickOn } = await open({ width: 170, height: 36 });
+    useApp.setState({ isDesktopAppBusy: true });
+    await clickOn('M move');
+    expect(app.state.machineMove).toBeUndefined();
+  });
+  test('is not offered with one machine', async () => {
+    const { app, press, flush, renderOnce, captureCharFrame } = await open();
+    mockDb.machines = [mockDb.machines[0]!];
+    await app.state.loadFleet();
+    await flush();
+    await renderOnce();
+    expect(captureCharFrame()).not.toContain('M move');
+    await press('M');
+    expect(captureCharFrame()).not.toContain('moving');
+  });
+});
+
 describe('opening a shell on a machine', () => {
   test('opens with S, which does not sign in', async () => {
     const { app, select, press, waitFor } = await open();

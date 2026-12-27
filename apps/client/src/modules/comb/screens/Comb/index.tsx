@@ -13,6 +13,7 @@ import { SeatDetail } from '@/modules/comb/screens/Comb/SeatDetail';
 import { useCombKeys } from '@/modules/comb/screens/Comb/useCombKeys';
 import { DirectoryPicker } from '@/modules/directories/screens/DirectoryPicker';
 import { AddMachine } from '@/modules/machines/screens/AddMachine';
+import { MoveMachine } from '@/modules/machines/screens/MoveMachine';
 import { ThemePicker } from '@/modules/themes/screens/ThemePicker';
 import { ThreadPicker } from '@/modules/threads/screens/ThreadPicker';
 import type { ProviderCliTarget } from '@/modules/updates/app/services/ProviderCliService';
@@ -51,6 +52,7 @@ export function Comb({ onQuit }: { onQuit(): void }) {
   const isRenameAccountOpen = useApp((state) => state.isRenameAccountOpen);
   const isHiddenProvidersOpen = useApp((state) => state.isHiddenProvidersOpen);
   const isAddMachineOpen = useApp((state) => state.isAddMachineOpen);
+  const movingMachineId = useApp((state) => state.machineMove?.machineId);
   const isThemePickerOpen = useApp((state) => state.isThemePickerOpen);
   const isDirectoryPickerOpen = useApp((state) => state.isDirectoryPickerOpen);
   const isThreadPickerOpen = useApp((state) => state.isThreadPickerOpen);
@@ -67,6 +69,9 @@ export function Comb({ onQuit }: { onQuit(): void }) {
   const error = useError();
   const isWide = width >= WideWidth;
   const isCompact = !isWide || height < TallHeight;
+  const isMovingMachine = movingMachineId !== undefined;
+  const movingPosition = machines.findIndex(({ id }) => id === movingMachineId);
+  const shownKey = isMovingMachine ? `machine:${movingMachineId}` : selectedRow?.key;
   const isScreenOpen =
     isHelpOpen ||
     isAddAccountOpen ||
@@ -78,7 +83,7 @@ export function Comb({ onQuit }: { onQuit(): void }) {
     isThreadPickerOpen ||
     isUsageOpen;
   const isDialogOpen = isScreenOpen || isProviderClisOpen || confirmation !== undefined;
-  const canAskAboutRunning = runningClis.length > 0 && !isScreenOpen && confirmation === undefined;
+  const canAskAboutRunning = runningClis.length > 0 && !isScreenOpen && !isMovingMachine && confirmation === undefined;
 
   function onRemoveAccount() {
     if (!selectedAccount) return;
@@ -167,7 +172,7 @@ export function Comb({ onQuit }: { onQuit(): void }) {
   }
 
   useCombKeys({
-    isEnabled: !isDialogOpen && !isDesktopAppBusy,
+    isEnabled: !isDialogOpen && !isMovingMachine && !isDesktopAppBusy,
     onHelp: () => setIsHelpOpen(true),
     onQuit,
     onRemoveAccount,
@@ -182,8 +187,8 @@ export function Comb({ onQuit }: { onQuit(): void }) {
   }, []);
 
   useEffect(() => {
-    if (selectedRow) scrollRef.current?.scrollChildIntoView(selectedRow.key);
-  }, [selectedRow?.key]);
+    if (shownKey) scrollRef.current?.scrollChildIntoView(shownKey, { align: isMovingMachine ? 'start' : 'nearest' });
+  }, [shownKey, movingPosition]);
 
   useEffect(() => {
     if (canAskAboutRunning) askAboutRunning();
@@ -212,13 +217,17 @@ export function Comb({ onQuit }: { onQuit(): void }) {
         />
       </box>
       <ToastLine />
-      <KeyBar
-        onHelp={() => setIsHelpOpen(true)}
-        onQuit={onQuit}
-        onOpenDesktopApp={onOpenDesktopApp}
-        onGoBackToThread={onGoBackToThread}
-        onUpdateProviderClis={onUpdateProviderClis}
-      />
+      {isMovingMachine ? (
+        <MoveMachine isEnabled={!isDialogOpen} />
+      ) : (
+        <KeyBar
+          onHelp={() => setIsHelpOpen(true)}
+          onQuit={onQuit}
+          onOpenDesktopApp={onOpenDesktopApp}
+          onGoBackToThread={onGoBackToThread}
+          onUpdateProviderClis={onUpdateProviderClis}
+        />
+      )}
       {isUsageOpen && <Usage isEnabled={!isHelpOpen} onHelp={() => setIsHelpOpen(true)} onQuit={onQuit} />}
       {isProviderClisOpen && (
         <ProviderClis

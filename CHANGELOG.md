@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Press `M` in the comb to move the selected machine up or down the list, this computer included. Arrows or `j` `k` move it, `enter` or `M` saves, and `esc` puts it back. favo remembers the order, and `favo list`, `favo machine list` and the Limits page follow it.
+
 ## [0.23.1] - 2026-12-27
 
 ### Fixed

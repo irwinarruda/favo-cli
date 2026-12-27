@@ -6,6 +6,7 @@ import {
   isOlderFavoError,
   isOlderVersion,
   machineNameFromTarget,
+  orderMachines,
 } from '#domain/machines/machine';
 import { DomainError } from '#domain/shared/domain-error';
 
@@ -17,6 +18,23 @@ describe('an older favo', () => {
   it('is not any other failure', () => {
     expect(isOlderFavoError(new DomainError('machineUnreachable', 'x'))).toBe(false);
     expect(isOlderFavoError(new Error('unknownMethod'))).toBe(false);
+  });
+});
+
+describe('ordering machines', () => {
+  const machines = [{ id: 'local' }, { id: 'devbox' }, { id: 'studio' }];
+  function orderedBy(ids: string[]) {
+    return orderMachines(machines, ids).map(({ id }) => id);
+  }
+
+  it('follows the order it is given', () => {
+    expect(orderedBy(['studio', 'local', 'devbox'])).toEqual(['studio', 'local', 'devbox']);
+  });
+  it('keeps a machine the order does not name, after the ones it does', () => {
+    expect(orderedBy(['studio'])).toEqual(['studio', 'local', 'devbox']);
+  });
+  it('skips a machine that is gone, and one named twice', () => {
+    expect(orderedBy(['ghost', 'devbox', 'devbox', 'local'])).toEqual(['devbox', 'local', 'studio']);
   });
 });
 

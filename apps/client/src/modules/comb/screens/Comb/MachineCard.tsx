@@ -9,10 +9,13 @@ export function MachineCard({ machine }: { machine: Machine }) {
   const colors = useApp((state) => state.colors);
   const accounts = useApp((state) => state.accounts).filter((account) => account.machineId === machine.id);
   const isActive = useApp((state) => state.selectedMachine?.id === machine.id);
+  const isMoving = useApp((state) => state.machineMove?.machineId === machine.id);
+  const place = useApp((state) => `${state.machines.indexOf(machine) + 1} of ${state.machines.length}`);
   const selectRow = useApp((state) => state.selectRow);
   const isBusy = machine.presence === MachinePresence.connecting || machine.presence === MachinePresence.installing;
   const rowKey = `machine:${machine.id}`;
-  const mark = machine.isOnline ? Hex.filled : Hex.hollow;
+  const presenceMark = machine.isOnline ? Hex.filled : Hex.hollow;
+  const mark = isMoving ? '↑↓' : presenceMark;
   const version = machine.versionLabel ? ` · ${machine.versionLabel}` : '';
 
   return (
@@ -23,9 +26,9 @@ export function MachineCard({ machine }: { machine: Machine }) {
       marginBottom={1}
       paddingX={1}
       border
-      borderStyle="rounded"
+      borderStyle={isMoving ? 'double' : 'rounded'}
       borderColor={isActive ? colors.accent : colors.border}
-      title={` ${mark} ${machine.name} · ${machine.where}${version} `}
+      title={` ${mark} ${machine.name} · ${machine.where}${version}${isMoving ? ` · moving, ${place}` : ''} `}
       onMouseDown={() => accounts.length === 0 && selectRow(rowKey)}
     >
       {accounts.length > 0 ? (

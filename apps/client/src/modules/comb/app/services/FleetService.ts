@@ -1,5 +1,5 @@
 import type { AccountHiddenProviders } from '@favo/contracts/rpc/views';
-import { isOlderFavoError } from '@favo/domain/machines/machine';
+import { isOlderFavoError, orderMachines } from '@favo/domain/machines/machine';
 import { computeFrom } from '@/libs/zustand';
 import type { Account } from '@/modules/comb/app/entities/Account';
 import type { Machine } from '@/modules/comb/app/entities/Machine';
@@ -27,6 +27,7 @@ export type FleetService = {
   updateSeat(key: string, change: (seat: Seat) => Seat): void;
   updateAccount(key: string, change: (account: Account) => Account): void;
   setMachinePresence(machineId: string, presence: MachinePresence, message?: string): void;
+  arrangeMachines(ids: string[]): void;
 };
 
 export const createFleetService: ServiceCreator<FleetService> = (set, get) => ({
@@ -48,7 +49,11 @@ export const createFleetService: ServiceCreator<FleetService> = (set, get) => ({
       set({ isFleetLoading: true });
       const fleetRepository = container.get('IFleetRepository');
       const machines = await fleetRepository.getMachines();
-      set({ machines });
+      const { machineMove, cancelMachineMove } = get();
+      if (!machines.some(({ id }) => id === machineMove?.machineId)) cancelMachineMove();
+      set((state) => ({
+        machines: state.machineMove ? orderMachines(machines, _idsOf(state.machines)) : machines,
+      }));
       void get()
         .loadUsageView()
         .catch(() => undefined);
@@ -122,7 +127,17 @@ export const createFleetService: ServiceCreator<FleetService> = (set, get) => ({
       ),
     }));
   },
+  arrangeMachines(ids) {
+    set((state) => {
+      const machines = orderMachines(state.machines, ids);
+      return { machines, accounts: _inMachineOrder(machines, state.accounts) };
+    });
+  },
 });
+
+function _idsOf(machines: Machine[]) {
+  return machines.map((machine) => machine.id);
+}
 
 async function _hiddenProvidersOn(fleetRepository: IFleetRepository, machineId: string) {
   try {
@@ -167,6 +182,10 @@ function _summaryOf(machines: Machine[], accounts: Account[]): FleetSummary {
 
 function _mergeAccounts(machines: Machine[], current: Account[], machineId: string, next: Account[]) {
   const others = current.filter((account) => account.machineId !== machineId);
-  const order = machines.map((machine) => machine.id);
-  return [...others, ...next].toSorted((left, right) => order.indexOf(left.machineId) - order.indexOf(right.machineId));
+  return _inMachineOrder(machines, [...others, ...next]);
+}
+
+function _inMachineOrder(machines: Machine[], accounts: Account[]) {
+  const order = _idsOf(machines);
+  return accounts.toSorted((left, right) => order.indexOf(left.machineId) - order.indexOf(right.machineId));
 }
