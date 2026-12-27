@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-27
+
 ### Added
 
 - Press `M` in the comb to move the selected machine up or down the list, this computer included. Arrows or `j` `k` move it, `enter` or `M` saves, and `esc` puts it back. favo remembers the order, and `favo list`, `favo machine list` and the Limits page follow it.
@@ -300,7 +302,8 @@
 - A TUI that shows every machine, account and login, plus a command for everything it does.
 - Native on macOS, Linux and Windows, installed with `npm install --global favo-cli`.
 
-[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.23.1...HEAD
+[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/irwinarruda/favo-cli/compare/v0.23.1...v0.24.0
 [0.23.1]: https://github.com/irwinarruda/favo-cli/compare/v0.23.0...v0.23.1
 [0.23.0]: https://github.com/irwinarruda/favo-cli/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/irwinarruda/favo-cli/compare/v0.21.0...v0.22.0
