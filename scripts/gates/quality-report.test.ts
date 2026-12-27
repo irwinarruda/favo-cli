@@ -69,7 +69,7 @@ describe('the quality report', () => {
   it('starts with the marker the next push looks for, and says everything passed', () => {
     const report = renderReport(inputWith());
     expect(report).toStartWith(`${ReportMarker}\n## ✅ Quality report: all good\n`);
-    expect(report).toContain('**2 of 2 gates and 10 of 10 checks passed**');
+    expect(report).toContain('**2 of 2 gates and 11 of 11 checks passed**');
     expect(report).toContain(`[\`0123456\`](${RepositoryUrl}/commit/${Commit})`);
     expect(report).toContain(`[See the full run](${RunUrl})`);
     expect(report).not.toContain('❌');
@@ -102,7 +102,7 @@ describe('the quality report', () => {
       ];
       const report = renderReport(inputWith({ gateReports }));
       expect(report).toContain('## ❌');
-      expect(report).toContain('**2 of 2 gates and 10 of 10 checks passed, with 1 of 2 gate groups not measured** for');
+      expect(report).toContain('**2 of 2 gates and 11 of 11 checks passed, with 1 of 2 gate groups not measured** for');
       expect(report).toContain('❌ **Binary gates** were not measured.');
     }
   );
@@ -204,7 +204,7 @@ describe('writing the report in CI', () => {
     await Bun.write(join(folder, 'cut', BinaryGatesFile), '{ "gates": [');
     await Bun.write(join(folder, 'cut', 'checks-lint.json'), '');
     const report = await write('cut');
-    expect(report).toContain('**2 of 2 gates and 10 of 10 checks passed, with 1 of 2 gate groups not measured**');
+    expect(report).toContain('**2 of 2 gates and 11 of 11 checks passed, with 1 of 2 gate groups not measured**');
     expect(report).toContain('❌ **Binary gates** were not measured.');
   });
   it('still writes one when no job left anything', async () => {

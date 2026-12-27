@@ -1,0 +1,7 @@
+language js(typescript)
+
+TsUnionType() as $union where {
+  $union <: r"(?s)^\|?\s*'[^']*'(?:\s*\|\s*'[^']*')+$",
+  $union <: not within TsTypeArguments(),
+  register_diagnostic(span=$union, message="A closed set of ours is a const object with ValueOf, as in packages/domain/src/shared/value-of.ts.", severity="error")
+}

@@ -71,13 +71,13 @@ export const createProviderVisibilityService: ServiceCreator<ProviderVisibilityS
   return {
     ...compute(get, (state) => {
       const { machines, accounts, machinesWithoutHiddenProviders, selectedMachine, hiddenProvidersMachineId } = state;
-      const selectedHasProviders =
+      const hasProviders =
         !!selectedMachine?.isOnline &&
         !machinesWithoutHiddenProviders.includes(selectedMachine.id) &&
         accounts.some((account) => account.machineId === selectedMachine.id && account.installedSeats.length > 0);
       const hiddenProviderGroups = hiddenProvidersMachineId ? _groupsOf(accounts, hiddenProvidersMachineId) : [];
       return {
-        canHideProviders: selectedHasProviders,
+        canHideProviders: hasProviders,
         hiddenProviderMachine: machines.find((machine) => machine.id === hiddenProvidersMachineId),
         hiddenProviderGroups,
         hiddenProviderRows: hiddenProviderGroups.flatMap((group) => group.rows),

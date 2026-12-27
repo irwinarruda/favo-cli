@@ -1,0 +1,10 @@
+language js(typescript)
+
+or {
+  `Bun.spawn`,
+  `Bun.$`,
+  JsModuleSource() as $source where { $source <: r"['\"](?:node:)?child_process['\"]" },
+  JsImportCallExpression(arguments=$source) where { $source <: r"(?s)\(\s*['\"](?:node:)?child_process['\"].*" }
+} as $spawn where {
+  register_diagnostic(span=$spawn, message="Only bun.process-runner.ts starts a process. Take a ProcessRunner.", severity="error")
+}

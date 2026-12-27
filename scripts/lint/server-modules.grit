@@ -1,0 +1,17 @@
+language js(typescript)
+
+or {
+  JsModuleSource() as $source,
+  JsImportCallExpression(arguments=$source)
+} where {
+  $filename <: r".*[/\\]modules[/\\]([^/\\]+)[/\\].*"($from),
+  $source <: r"(?s).*['\"]@/modules/([^/]+)/.*"($to),
+  ! $from <: $to,
+  ! or {
+    and { $from <: r"providers|themes|directories|herdr", $to <: r"system" },
+    and { $from <: r"accounts", $to <: r"system|providers|themes|directories|herdr" },
+    and { $from <: r"machines|desktop|usage", $to <: r"system|providers|themes|directories|herdr|accounts" },
+    and { $from <: r"terminal", $to <: r"system|providers|themes|directories|herdr|accounts|machines|desktop|usage" }
+  },
+  register_diagnostic(span=$source, message="A server module imports only modules below it. The order is in scripts/lint/server-modules.grit.", severity="error")
+}

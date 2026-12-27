@@ -89,7 +89,6 @@ export async function measureWeb(folder: string): Promise<Measurement[]> {
   const names = await readdir(folder, { recursive: true });
   const entries = await Promise.all(names.map(async (name) => ({ name, entry: await stat(join(folder, name)) })));
   const files = entries.flatMap(({ name, entry }) => (entry.isFile() ? [{ name, size: entry.size }] : []));
-  const sizeOf = (some: typeof files) => some.reduce((total, { size }) => total + size, 0);
   const largest = files.toSorted((left, right) => right.size - left.size).slice(0, 5);
   return [
     { id: 'web-code', measured: sizeOf(files.filter(({ name }) => WebCode.test(name))) },
@@ -159,4 +158,8 @@ async function problemOf(
     : `ended with ${code}`;
   const printed = await Promise.race([errors, Bun.sleep(LeftoverOutputMs)]);
   return `${command.join(' ')} ${ending}\n${printed ?? ''}`;
+}
+
+function sizeOf(files: { size: number }[]) {
+  return files.reduce((total, { size }) => total + size, 0);
 }

@@ -33,7 +33,7 @@ export function nativePath(path: string, isWindows: boolean) {
   return isWindows ? path.replaceAll('/', '\\') : path;
 }
 
-export function pathsOverlap(left: string, right: string) {
+export function arePathsOverlapping(left: string, right: string) {
   const [first, second] = [left, right].map((path) => comparablePath(path));
   return first!.startsWith(second!) || second!.startsWith(first!);
 }

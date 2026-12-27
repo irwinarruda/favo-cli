@@ -14,7 +14,7 @@ export async function runTerminalPlan(plan: TerminalPlan, baseEnv: Record<string
     stdout: 'inherit',
     stderr: 'inherit',
   });
-  const ignoreSignal = () => {};
+  function ignoreSignal() {}
   process.on('SIGINT', ignoreSignal);
   if (plan.pidFile) await Bun.write(plan.pidFile, String(child.pid)).catch(() => {});
   const code = await child.exited;

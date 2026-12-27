@@ -22,14 +22,54 @@
       "suspicious": {
         "noExplicitAny": "off",
         "noConfusingVoidType": "off",
-        "noDocumentCookie": "off"
+        "noDocumentCookie": "off",
+        "noVar": "error"
       },
       "style": {
-        "noNonNullAssertion": "off"
+        "noNonNullAssertion": "off",
+        "noEnum": "error",
+        "noNestedTernary": "error",
+        "useConst": "error",
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "patterns": [
+              {
+                "group": ["../**", "**/../**"],
+                "message": "Use @/ inside an app, #<package>/ inside a package and @favo/<package>/ across packages."
+              }
+            ]
+          }
+        },
+        "noUnusedTemplateLiteral": "error"
       },
       "a11y": "off",
       "correctness": {
         "useExhaustiveDependencies": "off"
+      },
+      "performance": {
+        "noBarrelFile": "error",
+        "noReExportAll": "error"
+      },
+      "nursery": {
+        "noNull": "error",
+        "useNullishCoalescing": "error",
+        "useConsistentFunctionStyle": {
+          "level": "error",
+          "options": {
+            "style": "declaration"
+          }
+        },
+        "useConsistentBooleanName": {
+          "level": "error",
+          "options": {
+            "prefixes": {
+              "needs": true,
+              "holds": true,
+              "matches": true
+            }
+          }
+        }
       }
     }
   },
@@ -45,5 +85,461 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/domain/src/**"],
+      "plugins": ["./scripts/lint/pure-domain.grit"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**", "!zod", "!#domain/**", "!./**"],
+                    "message": "packages/domain is pure: it imports only zod and its own files."
+                  }
+                ]
+              }
+            },
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "Bun": "packages/domain is pure: take what was observed as an argument.",
+                  "process": "packages/domain is pure: take what was observed as an argument.",
+                  "fetch": "packages/domain is pure: take what was observed as an argument.",
+                  "setTimeout": "packages/domain is pure: take what was observed as an argument.",
+                  "setInterval": "packages/domain is pure: take what was observed as an argument.",
+                  "performance": "packages/domain is pure: take what was observed as an argument."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/contracts/src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**", "!zod", "!@favo/domain/**", "!#contracts/**", "!./**"],
+                    "message": "packages/contracts imports only zod, the domain and its own files."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/**", "!apps/server/src/production.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noProcessEnv": "error"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/client/src/**/*.tsx",
+        "!apps/client/src/main.tsx",
+        "!apps/client/src/dev.tsx",
+        "!apps/client/src/__tests__/**"
+      ],
+      "plugins": ["./scripts/lint/client-views.grit"]
+    },
+    {
+      "includes": ["apps/client/src/**", "!apps/client/src/__tests__/**"],
+      "plugins": ["./scripts/lint/theme-colors.grit"]
+    },
+    {
+      "includes": ["apps/client/src/libs/zustand/**"],
+      "linter": {
+        "rules": {
+          "nursery": {
+            "useConsistentFunctionStyle": "off",
+            "useConsistentBooleanName": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/production.ts"],
+      "linter": {
+        "rules": {
+          "nursery": {
+            "useNullishCoalescing": "off"
+          },
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "**/../**"],
+                    "message": "Use @/ inside an app, #<package>/ inside a package and @favo/<package>/ across packages."
+                  },
+                  {
+                    "group": ["**/scripted.*", "**/memory.*", "**/loopback.*", "**/static.*", "**/fixed.*"],
+                    "message": "Production never wires a test double."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/client/src/**/app/**", "!apps/client/src/__tests__/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "**/../**"],
+                    "message": "Use @/ inside an app, #<package>/ inside a package and @favo/<package>/ across packages."
+                  },
+                  {
+                    "group": ["@opentui/**", "react", "**/screens/**", "**/components/**"],
+                    "message": "app/ knows nothing about the view, so a web front end can reuse it."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/client/src/**/screens/**",
+        "apps/client/src/**/components/**",
+        "!apps/client/src/__tests__/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "**/../**"],
+                    "message": "Use @/ inside an app, #<package>/ inside a package and @favo/<package>/ across packages."
+                  },
+                  {
+                    "group": ["**/repositories/**", "**/gateways/**", "@/shared/container", "@/shared/container/**"],
+                    "message": "A view calls a service. The service calls the port."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/client/src/main.tsx", "apps/client/src/App.tsx", "apps/client/src/shared/container/app.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "**/../**"],
+                    "message": "Use @/ inside an app, #<package>/ inside a package and @favo/<package>/ across packages."
+                  },
+                  {
+                    "group": ["@/__tests__/**", "**/Test*Repository", "**/Test*Gateway", "**/container/dev"],
+                    "message": "Production never wires a test adapter."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/client/src/libs/*/index.ts"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noBarrelFile": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/*/src/**", "apps/*/src/**", "!apps/client/src/__tests__/**"],
+      "plugins": [
+        "./scripts/lint/closed-sets.grit",
+        "./scripts/lint/never-blocks.grit",
+        "./scripts/lint/seen-downloads.grit",
+        "./scripts/lint/import-types.grit"
+      ]
+    },
+    {
+      "includes": ["packages/**/*.ts", "apps/server/src/**", "apps/cli/src/**", "scripts/**/*.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useFilenamingConvention": {
+              "level": "error",
+              "options": {
+                "filenameCases": ["kebab-case"]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/test/**", "**/*.test.ts", "**/*.test.tsx", "apps/client/src/__tests__/**"],
+      "plugins": ["./scripts/lint/awaited-rejects.grit"],
+      "linter": {
+        "rules": {
+          "nursery": {
+            "noNull": "off",
+            "useConsistentFunctionStyle": "off",
+            "useConsistentBooleanName": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/client/src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useFilenamingConvention": {
+              "level": "error",
+              "options": {
+                "filenameCases": ["PascalCase", "camelCase"],
+                "strictCase": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/modules/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "**/../**"],
+                    "message": "Use @/ inside an app, #<package>/ inside a package and @favo/<package>/ across packages."
+                  },
+                  {
+                    "group": ["@/**"],
+                    "message": "Put it in controllers, services, repositories, gateways or utils."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/modules/*/controllers/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "**/../**"],
+                    "message": "Use @/ inside an app, #<package>/ inside a package and @favo/<package>/ across packages."
+                  },
+                  {
+                    "group": ["@/**", "!@/modules/*/services/**", "!@/shared/**"],
+                    "message": "A controller imports only services and shared/."
+                  },
+                  {
+                    "group": ["node:*", "node:*/**"],
+                    "message": "Only a gateway touches the system. Take its port."
+                  }
+                ]
+              }
+            },
+            "useFilenamingConvention": {
+              "level": "error",
+              "options": {
+                "match": "([^.]+)[.](controller[.]ts)",
+                "filenameCases": ["kebab-case"]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/modules/*/services/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "**/../**"],
+                    "message": "Use @/ inside an app, #<package>/ inside a package and @favo/<package>/ across packages."
+                  },
+                  {
+                    "group": [
+                      "@/**",
+                      "!@/modules/*/services/**",
+                      "!@/modules/*/repositories/**",
+                      "!@/modules/*/gateways/**",
+                      "!@/modules/*/utils/**",
+                      "!@/shared/config/**"
+                    ],
+                    "message": "A service imports only services, repositories, gateway ports, utils and shared/config."
+                  },
+                  {
+                    "group": ["@/modules/*/gateways/*.*"],
+                    "message": "Depend on the port, such as gateways/file-system, never on one of its adapters."
+                  },
+                  {
+                    "group": ["node:*", "node:*/**"],
+                    "message": "Only a gateway touches the system. Take its port."
+                  }
+                ]
+              }
+            },
+            "useFilenamingConvention": {
+              "level": "error",
+              "options": {
+                "match": "([^.]+)[.](service[.]ts)",
+                "filenameCases": ["kebab-case"]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/modules/*/repositories/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "**/../**"],
+                    "message": "Use @/ inside an app, #<package>/ inside a package and @favo/<package>/ across packages."
+                  },
+                  {
+                    "group": ["@/**", "!@/modules/*/gateways/**", "!@/shared/config/**"],
+                    "message": "A repository imports only gateway ports and shared/config."
+                  },
+                  {
+                    "group": ["@/modules/*/gateways/*.*"],
+                    "message": "Depend on the port, such as gateways/file-system, never on one of its adapters."
+                  },
+                  {
+                    "group": ["node:*", "node:*/**"],
+                    "message": "Only a gateway touches the system. Take its port."
+                  }
+                ]
+              }
+            },
+            "useFilenamingConvention": {
+              "level": "error",
+              "options": {
+                "match": "([^.]+)[.](repository[.]ts)",
+                "filenameCases": ["kebab-case"]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/modules/*/gateways/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "**/../**"],
+                    "message": "Use @/ inside an app, #<package>/ inside a package and @favo/<package>/ across packages."
+                  },
+                  {
+                    "group": ["@/**", "!@/modules/*/gateways/**", "!@/modules/*/utils/**", "!@/shared/rpc/**"],
+                    "message": "A gateway imports only gateways, utils and shared/rpc."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/modules/*/utils/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "**/../**"],
+                    "message": "Use @/ inside an app, #<package>/ inside a package and @favo/<package>/ across packages."
+                  },
+                  {
+                    "group": ["@/**"],
+                    "message": "Utils import nothing else of the server."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/modules/**"],
+      "plugins": ["./scripts/lint/server-modules.grit"]
+    },
+    {
+      "includes": ["apps/server/src/**", "!apps/server/src/modules/system/gateways/bun.process-runner.ts"],
+      "plugins": ["./scripts/lint/one-process-runner.grit"]
+    }
+  ]
 }

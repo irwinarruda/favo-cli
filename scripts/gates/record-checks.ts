@@ -10,8 +10,11 @@ export function recordOf(steps: StepsContext, junit?: string): JobRecord {
 function countsOf(junit: string): TestCounts | undefined {
   const [suites] = /<testsuites\s[^>]*>/.exec(junit) ?? [];
   if (!suites) return undefined;
-  const numberOf = (name: string) => Number(new RegExp(`\\s${name}="(\\d+)"`).exec(suites)?.[1] ?? 0);
-  return { total: numberOf('tests'), failed: numberOf('failures'), skipped: numberOf('skipped') };
+  return {
+    total: numberOf(suites, 'tests'),
+    failed: numberOf(suites, 'failures'),
+    skipped: numberOf(suites, 'skipped'),
+  };
 }
 
 if (import.meta.main) {
@@ -21,4 +24,8 @@ if (import.meta.main) {
   const junit = junitFile ? Bun.file(junitFile) : undefined;
   const text = (await junit?.exists()) ? await junit?.text() : undefined;
   await Bun.write(output, JSON.stringify(recordOf(JSON.parse(process.env.STEPS), text)));
+}
+
+function numberOf(suites: string, name: string) {
+  return Number(new RegExp(`\\s${name}="(\\d+)"`).exec(suites)?.[1] ?? 0);
 }

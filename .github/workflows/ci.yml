@@ -29,6 +29,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The merge commit and both of its parents, for the pull request check.
+          fetch-depth: 2
 
       - name: Install Bun
         id: bun
@@ -44,6 +46,21 @@ jobs:
       - name: Lint
         id: lint
         run: bun run lint
+
+      - name: Check the commit of the pull request
+        id: pull-request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          COMMITS: ${{ github.event.pull_request.commits }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          subject=$(git log -1 --format=%s HEAD^2)
+          [ "$COMMITS" = 1 ] || fail "A pull request is one commit, and this one has $COMMITS. Squash them, rebase on main, and push with --force-with-lease."
+          [[ $subject =~ ^(feat|fix|perf|refactor|docs|test|ci|chore|build|style|revert)(\([a-z-]+\))?!?:\ [^\ ] ]] || fail "\"$subject\" is not a Conventional Commit, such as \"fix: keep a login when a machine is slow\"."
+          unreleased() { git show "$1:CHANGELOG.md" | sed -n '/^## \[Unreleased\]/,/^## \[[0-9]/p'; }
+          if [[ $subject =~ ^(feat|fix|perf) && ! $subject =~ ^[a-z]+\(deps\) ]] && ! grep -Fxvf <(unreleased HEAD^1) <(unreleased HEAD) | grep -q '^- '; then
+            fail "Someone using favo notices a feat, fix or perf, so add a line for them under Unreleased in CHANGELOG.md. If nobody would, use refactor, test, ci, docs or chore."
+          fi
 
       - name: Typecheck
         id: typecheck
@@ -62,7 +79,7 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun run build:web
 
-      # What it measures, and how to raise a limit: docs/quality-gates.md
+      # What it measures: scripts/gates/budgets.ts. A gate that fails says how to raise its limit.
       - name: Check the startup, bundle and website gates
         id: gates
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

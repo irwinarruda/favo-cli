@@ -149,11 +149,18 @@ const SceneNames = [...Object.keys(Scenes), ...Object.keys(CommandScenes)];
 const outputFolder = process.env.FAVO_SCREENSHOTS_DIR ?? 'docs/assets';
 const requested = process.argv.slice(2);
 const names = requested.length > 0 ? requested : SceneNames;
+if (process.platform !== 'darwin' || !existsSync(GhosttyApp)) {
+  throw new Error(
+    'Screenshots need macOS, Ghostty in /Applications, the Xcode Command Line Tools, FiraCode Nerd Font (brew install --cask font-fira-code-nerd-font) and Screen Recording access for this terminal.'
+  );
+}
+console.log(`Leave the keyboard and mouse alone: this opens ${names.length} windows, one by one.`);
 const screen = await screenConfig();
 const workFolder = mkdtempSync(join(tmpdir(), 'favo-screenshots-'));
 mkdirSync(outputFolder, { recursive: true });
 try {
   for (const name of names) await shoot(name, outputFolder, workFolder, screen);
+  console.log('Look at each changed picture. A renamed key lands on the wrong screen without failing the scene.');
 } finally {
   rmSync(workFolder, { recursive: true });
 }

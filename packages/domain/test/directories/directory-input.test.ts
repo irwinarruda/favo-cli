@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  arePathsOverlapping,
   completeDirectoryInput,
   matchesDirectory,
   nativePath,
   parentDirectoryInput,
   parseDirectoryInput,
-  pathsOverlap,
 } from '#domain/directories/directory-input';
 
 const mac = { home: '/Users/bee', base: '/Users/bee/code' };
@@ -94,22 +94,22 @@ describe('parentDirectoryInput', () => {
   });
 });
 
-describe('pathsOverlap', () => {
+describe('arePathsOverlapping', () => {
   it('sees the same folder, a folder inside and a folder around', () => {
-    expect(pathsOverlap('/home/bee/.claude', '/home/bee/.claude')).toBe(true);
-    expect(pathsOverlap('/home/bee/.claude/projects', '/home/bee/.claude')).toBe(true);
-    expect(pathsOverlap('/home/bee', '/home/bee/.claude')).toBe(true);
-    expect(pathsOverlap('/', '/home/bee/.claude')).toBe(true);
+    expect(arePathsOverlapping('/home/bee/.claude', '/home/bee/.claude')).toBe(true);
+    expect(arePathsOverlapping('/home/bee/.claude/projects', '/home/bee/.claude')).toBe(true);
+    expect(arePathsOverlapping('/home/bee', '/home/bee/.claude')).toBe(true);
+    expect(arePathsOverlapping('/', '/home/bee/.claude')).toBe(true);
   });
   it('keeps a neighbour with a longer name apart', () => {
-    expect(pathsOverlap('/home/bee/.claude-work', '/home/bee/.claude')).toBe(false);
-    expect(pathsOverlap('/home/bee/.claude', '/home/bee/.claude-work')).toBe(false);
+    expect(arePathsOverlapping('/home/bee/.claude-work', '/home/bee/.claude')).toBe(false);
+    expect(arePathsOverlapping('/home/bee/.claude', '/home/bee/.claude-work')).toBe(false);
   });
   it('reads Windows paths and trailing separators', () => {
-    expect(pathsOverlap('C:\\Users\\bee\\.claude\\', 'C:/Users/bee/.claude')).toBe(true);
+    expect(arePathsOverlapping('C:\\Users\\bee\\.claude\\', 'C:/Users/bee/.claude')).toBe(true);
   });
   it('ignores case, because a Windows or macOS folder answers to any', () => {
-    expect(pathsOverlap('c:/users/bee/.CLAUDE', 'C:/Users/bee/.claude')).toBe(true);
+    expect(arePathsOverlapping('c:/users/bee/.CLAUDE', 'C:/Users/bee/.claude')).toBe(true);
   });
 });
 

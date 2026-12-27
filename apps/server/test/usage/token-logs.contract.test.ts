@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { afterAll, describe, expect, it } from 'bun:test';
+import { afterAll, describe, expect, it, setSystemTime } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -252,6 +252,20 @@ describe('token logs on disk', () => {
     const ahead = new Date(Date.now() + 3_600_000);
     utimesSync(`${realRoot}/ahead/one.jsonl`, ahead, ahead);
     expect(await stampOf(settled.logs, `${realRoot}/ahead`)).toBeUndefined();
+  });
+  it('waits 2 seconds before it trusts a log, because a write can land without the times moving', async () => {
+    const path = `${realRoot}/default-wait/one.jsonl`;
+    onDisk().write(path, Lines);
+    const logs = new DiskTokenLogs(process.platform);
+    const { ctimeMs } = statSync(path);
+    try {
+      setSystemTime(ctimeMs + 1_900);
+      expect(await stampOf(logs, dirname(path))).toBeUndefined();
+      setSystemTime(ctimeMs + 2_100);
+      expect(await stampOf(logs, dirname(path))).toBeString();
+    } finally {
+      setSystemTime();
+    }
   });
   it('stamps a database by what still waits in its write-ahead log too', async () => {
     const { logs } = onDisk(undefined, undefined, undefined, undefined, 'linux');

@@ -1,3 +1,4 @@
+import { KeyCodes } from '@opentui/core/testing';
 import { testRender } from '@opentui/react/test-utils';
 import { getApp } from '@/__tests__/utils/getApp';
 import { App } from '@/App';
@@ -25,6 +26,8 @@ export async function renderApp(screen = WideScreen) {
     },
     async press(...keys: string[]) {
       for (const key of keys) {
+        if (/^\w{2,}$/.test(key) && !(key in KeyCodes))
+          throw new Error(`"${key}" would be typed letter by letter. Use one of ${Object.keys(KeyCodes).join(', ')}.`);
         setup.mockInput.pressKey(key);
         await setup.flush();
       }

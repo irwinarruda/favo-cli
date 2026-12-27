@@ -19,9 +19,6 @@ const NoFolderAutoload = [
 const isAll = process.argv.includes('--all');
 const isForRunningBun = process.argv.includes('--running-bun');
 const isMac = process.platform === 'darwin';
-const bunTargetOf = (target: string) => (target.endsWith('-x64') ? `bun-${target}-baseline` : `bun-${target}`);
-const hasBytecodeCrash = (target: string) => HostSystem === 'windows' || target.startsWith('windows');
-const runtimeOf = (target: string) => (isForRunningBun ? [] : [`--target=${bunTargetOf(target)}`]);
 const targets = isAll ? Targets : [HostTarget];
 const unsigned: string[] = [];
 
@@ -51,4 +48,16 @@ for (const target of targets) {
 await $`cp dist/${binaryNameOf(HostTarget)} dist/favo${extensionOf(HostTarget)}`;
 if (unsigned.length > 0) {
   console.log(`note: ${unsigned.join(' and ')} built off macOS, so codesign never ran. Do not release these.`);
+}
+
+function bunTargetOf(target: string) {
+  return target.endsWith('-x64') ? `bun-${target}-baseline` : `bun-${target}`;
+}
+
+function hasBytecodeCrash(target: string) {
+  return HostSystem === 'windows' || target.startsWith('windows');
+}
+
+function runtimeOf(target: string) {
+  return isForRunningBun ? [] : [`--target=${bunTargetOf(target)}`];
 }

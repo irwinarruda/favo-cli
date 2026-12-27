@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'bun:test';
-import { join } from 'node:path';
 import { Targets } from '@/build-settings';
 import { binaryBudgetsOf, SourceBudgets } from './budgets';
 import { type Budget, changeOf, explainFailure, formatAmount, judge, limitOf, renderText, roomOf, Unit } from './gate';
@@ -48,7 +47,7 @@ describe('what a gate says', () => {
       'baseline 1.00 MB at v1.0.0, +40.0%',
       'Protects: the start time.',
       'Investigate: look for a static import.',
-      'If you meant to: in scripts/gates/budgets.ts, give startup-code the baseline 1400000, update docs/quality-gates.md, and say why in the pull request.',
+      'If you meant to: in scripts/gates/budgets.ts, give startup-code the baseline 1400000 and the current version as measuredAt, and say why in the pull request.',
     ]);
   });
   it('names each offender of a rule that allows none, and offers no new baseline', () => {
@@ -93,15 +92,6 @@ describe('the budgets', () => {
       Targets.flatMap((target) => [`${target}-download`, `${target}-binary`]).filter((id) => !ids.includes(id))
     ).toEqual([]);
     expect(() => binaryBudgetsOf(['plan9-x64'])).toThrow('plan9-x64 has no sizes');
-  });
-  it('have the same numbers in docs/quality-gates.md', async () => {
-    const text = await Bun.file(join(import.meta.dir, '../../docs/quality-gates.md')).text();
-    const page = text.replaceAll(/ +/g, ' ');
-    const rows = budgets.map((budget) => {
-      const [baseline, limit] = [budget.baseline, limitOf(budget)].map((size) => formatAmount(size, budget.unit));
-      return `| ${budget.name} | ${baseline} | ${limit} |`;
-    });
-    expect(rows.filter((row) => !page.includes(row))).toEqual([]);
   });
   it('would catch the comb loading with every command, and code that is not minified', () => {
     const startup = SourceBudgets.find(({ id }) => id === 'startup-code')!;

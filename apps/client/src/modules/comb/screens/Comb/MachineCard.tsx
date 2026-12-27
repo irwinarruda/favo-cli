@@ -12,7 +12,6 @@ export function MachineCard({ machine }: { machine: Machine }) {
   const isMoving = useApp((state) => state.machineMove?.machineId === machine.id);
   const place = useApp((state) => `${state.machines.indexOf(machine) + 1} of ${state.machines.length}`);
   const selectRow = useApp((state) => state.selectRow);
-  const isBusy = machine.presence === MachinePresence.connecting || machine.presence === MachinePresence.installing;
   const rowKey = `machine:${machine.id}`;
   const presenceMark = machine.isOnline ? Hex.filled : Hex.hollow;
   const mark = isMoving ? '↑↓' : presenceMark;
@@ -37,11 +36,17 @@ export function MachineCard({ machine }: { machine: Machine }) {
             <AccountCell key={account.key} account={account} />
           ))}
         </box>
-      ) : isBusy ? (
-        <Spinner label={machine.presence === MachinePresence.installing ? 'moving in…' : 'reaching out…'} />
       ) : (
-        <text fg={colors.muted}>{machine.presenceLabel}</text>
+        <EmptyCard machine={machine} />
       )}
     </box>
   );
+}
+
+function EmptyCard({ machine }: { machine: Machine }) {
+  const colors = useApp((state) => state.colors);
+
+  if (machine.presence === MachinePresence.installing) return <Spinner label="moving in…" />;
+  if (machine.presence === MachinePresence.connecting) return <Spinner label="reaching out…" />;
+  return <text fg={colors.muted}>{machine.presenceLabel}</text>;
 }
