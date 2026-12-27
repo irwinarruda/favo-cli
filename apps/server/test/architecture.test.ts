@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
+import childProcess from 'node:child_process';
+import crypto from 'node:crypto';
+import fs, { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 
 const RepoRoot = path.resolve(import.meta.dir, '../../..');
 const ModuleLevels: Record<string, number> = {
@@ -33,6 +36,11 @@ const ServerLayers: Record<string, RegExp[]> = {
 const ClientForbiddenInViews = [/\/repositories\//, /\/gateways\//, /@\/shared\/container/];
 const ClientForbiddenInApp = [/@opentui/, /^react$/, /\/screens\//, /\/components\//];
 const TestAdapter = /^@\/(?:__tests__|.*\/Test[A-Z])/;
+const BlockingNames = [fs, childProcess, zlib, crypto, Bun, Bun.Glob.prototype]
+  .flatMap((library) => Object.getOwnPropertyNames(library))
+  .filter((name) => name.endsWith('Sync'));
+const BlockingCall = new RegExp(`\\b(?:${[...new Set(BlockingNames)].join('|')})\\b`, 'g');
+const UnseenDownloadModule = /^(?:bun|(?:node:)?(?:https?|http2))$/;
 
 function readSources(directory: string) {
   const root = path.join(RepoRoot, directory);
@@ -45,6 +53,15 @@ function importsOf(source: string) {
   return [...source.matchAll(StaticImport)]
     .map((match) => match[2]!)
     .concat([...source.matchAll(DynamicImport)].map((match) => match[1]!));
+}
+
+function blockingCallsIn(source: string): string[] {
+  return source.match(BlockingCall) ?? [];
+}
+
+function unseenDownloadsIn(source: string): string[] {
+  const modules = importsOf(source).filter((specifier) => UnseenDownloadModule.test(specifier));
+  return [...(source.match(/\bBun\.fetch\b/g) ?? []), ...modules];
 }
 
 function offenders(directory: string, isBad: (file: string, specifier: string) => boolean) {
@@ -64,7 +81,9 @@ describe('the code base', () => {
     'apps/client/src',
     'apps/web/src',
     'apps/web/scripts',
+    'scripts',
   ];
+  const shippedRoots = productionRoots.filter((root) => !root.includes('scripts'));
 
   it('has no parent-relative imports', () => {
     const roots = [
@@ -86,6 +105,40 @@ describe('the code base', () => {
         .map(({ file }) => `${root}/${file}`)
     );
     expect(commented).toEqual([]);
+  });
+
+  const shippedUsesOf = (namesIn: (source: string) => string[]) =>
+    shippedRoots.flatMap((root) =>
+      readSources(root)
+        .filter(({ file }) => !file.startsWith('__tests__'))
+        .flatMap(({ file, source }) => namesIn(source).map((name) => `${root}/${file}: ${name}`))
+    );
+
+  it('never blocks the thread of the screen on a file or a process', () => {
+    expect(shippedUsesOf(blockingCallsIn)).toEqual([]);
+  });
+  it.each([
+    ['readFileSync(file)', ['readFileSync']],
+    ['files.map(readFileSync)', ['readFileSync']],
+    ['fs.statSync?.(file)', ['statSync']],
+    ['Bun.spawnSync(command); Bun.sleepSync(5)', ['spawnSync', 'sleepSync']],
+    ['glob.scanSync()', ['scanSync']],
+    ['runSync(); onSync(); CommandKind.sync', []],
+  ])('knows a blocking call from a name of ours: %s', (source, names) => {
+    expect(blockingCallsIn(source)).toEqual(names);
+  });
+
+  it('starts no download the startup gate cannot see', () => {
+    expect(shippedUsesOf(unseenDownloadsIn)).toEqual([]);
+  });
+  it.each([
+    ['await Bun.fetch(url)', ['Bun.fetch']],
+    ["import { fetch } from 'bun'", ['bun']],
+    ["import http from 'node:http'", ['node:http']],
+    ["await import('https')", ['https']],
+    ["await fetch('https://favo.irwinarruda.com'); const manager = 'bun'", []],
+  ])('knows a download the startup gate cannot see: %s', (source, found) => {
+    expect(unseenDownloadsIn(source)).toEqual(found);
   });
 
   it('has no TS enums', () => {

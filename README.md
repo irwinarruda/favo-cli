@@ -471,7 +471,7 @@ Issues and pull requests are welcome. You need [Bun](https://bun.sh):
 ```sh
 bun install --os='*' --cpu='*'
 bun run dev:mock    # the whole TUI, with no backend and no real accounts
-bun run verify      # lint, typecheck, test and build
+bun run verify      # lint, typecheck, test, quality gates and build
 bun run build:all && bun run install:local   # your own build, as the favo command
 ```
 

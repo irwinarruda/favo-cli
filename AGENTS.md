@@ -14,12 +14,13 @@ Use Bun `1.3.14` (`.bun-version`).
 - `bun run typecheck` runs `tsc` over every project.
 - `bun test` runs everything. No test needs a network, a login or a real provider.
 - `bun run build` builds the binary for this machine; `bun run build:all` builds every target.
+- `bun run gates` checks the startup, bundle and website budgets, and `bun run gates:binaries` the size of the binary `bun run build` made. `docs/quality-gates.md` says what each one protects and how to raise a limit.
 - `bun run build:web` builds the website into `apps/web/dist`. `apps/web/README.md` has the Vercel settings.
 - `bun run install:local` copies the binaries to `~/.favo` and links `~/.local/bin/favo`. `favo machine add` from source needs this first, because it uploads from `~/.favo/assets/<version>/`.
 - `bun run package:release` writes `dist/release`: the gzipped binaries, `SHA256SUMS` and `THIRD-PARTY-NOTICES.md`.
 - `bun run screenshots` retakes the README images into `docs/assets`, in a private Ghostty on macOS. Name scenes to retake only those; `bun run dev:mock <scene>` shows one by hand.
 
-`bun run typecheck` and the architecture test do not cover `scripts/` or `apps/npm/bin/favo.mjs`, so check those by hand. `scripts/install.sh` and `scripts/install.ps1` have their tests in `apps/web/test`; the ones that run `install.ps1` change the user `PATH`, so they only run on Windows CI.
+`bun run typecheck` and the architecture test do not cover `apps/npm/bin/favo.mjs`, so check it by hand. `scripts/install.sh` and `scripts/install.ps1` have their tests in `apps/web/test`; the ones that run `install.ps1` change the user `PATH`, so they only run on Windows CI.
 
 ## Releasing
 
@@ -45,7 +46,7 @@ Releases are immutable, so a bad binary burns its version number; fix it in a ne
 
 ## Completion gate
 
-`bun run verify` is lint, typecheck, test and both builds, the binary and the website. Do not say something works until it passed. Running against a real provider or a real machine is a separate check and is reported separately.
+`bun run verify` is lint, typecheck, test, the quality gates and both builds, the binary and the website. Do not say something works until it passed. Running against a real provider or a real machine is a separate check and is reported separately.
 
 ## Skills
 
