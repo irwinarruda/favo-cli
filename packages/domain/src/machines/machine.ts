@@ -90,10 +90,20 @@ export function assetNameOn(platform: string, arch: string) {
   return platform === 'win32' ? WindowsAsset : `favo-${platform}-${arch}`;
 }
 
+const UnameSystems = new Map<string | undefined, string>([
+  ['Darwin', 'darwin'],
+  ['Linux', 'linux'],
+]);
+const UnameMachines = new Map<string | undefined, string>([
+  ['arm64', 'arm64'],
+  ['aarch64', 'arm64'],
+  ['x86_64', 'x64'],
+]);
+
 export function assetNameFor(uname: string) {
   const [system, machine] = uname.trim().split(/\s+/);
-  const os = system === 'Darwin' ? 'darwin' : system === 'Linux' ? 'linux' : undefined;
-  const arch = machine === 'arm64' || machine === 'aarch64' ? 'arm64' : machine === 'x86_64' ? 'x64' : undefined;
+  const os = UnameSystems.get(system);
+  const arch = UnameMachines.get(machine);
   if (!os || !arch) {
     const reported = stripControlCharacters(uname.trim());
     throw new DomainError(DomainErrorCode.unsupportedPlatform, `favo does not run on "${reported}".`);

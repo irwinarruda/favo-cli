@@ -75,6 +75,10 @@ describe('the price table', () => {
       ])
     ).toEqual(['claude-test-1-high', 'claude-test-1', 'gpt-test-1-max']);
   });
+  it.each(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])('knows the %s effort of Antigravity', (effort) => {
+    const base = findTokenRate(rates, 'claude-test-1');
+    expect(findTokenRate(rates, `claude-test-1-${effort}`, ProviderId.antigravity)).toEqual(base);
+  });
   it('never prices a bare family name, or a property every object has', () => {
     expect(findTokenRate({ ...rates, opus: rates['claude-test-1']! }, 'opus')).toBeUndefined();
     expect(findTokenRate(rates, 'constructor')).toBeUndefined();

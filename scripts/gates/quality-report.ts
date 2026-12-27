@@ -9,6 +9,7 @@ export type Check = { name: string; job: string; record?: string; step?: string 
 
 export const Checks: Check[] = [
   { name: 'Lint', job: 'lint', record: 'checks-lint.json', step: 'lint' },
+  { name: 'Pull request commit', job: 'lint', record: 'checks-lint.json', step: 'pull-request' },
   { name: 'Typecheck', job: 'lint', record: 'checks-lint.json', step: 'typecheck' },
   { name: 'Dependency audit', job: 'lint', record: 'checks-lint.json', step: 'audit' },
   { name: 'Website build', job: 'lint', record: 'checks-lint.json', step: 'web' },
@@ -62,7 +63,7 @@ export function renderReport({ commit, repositoryUrl, runUrl, jobs, records, gat
     ...checks.map(({ name, outcome, tests }) => row([iconOf(outcome), name, `${outcome}${countsText(tests)}`])),
     '',
     '<sub>This comment is updated on every push. [What each gate protects](' +
-      `${repositoryUrl}/blob/${commit}/docs/quality-gates.md).</sub>`,
+      `${repositoryUrl}/blob/${commit}/scripts/gates/budgets.ts).</sub>`,
     '',
   ].join('\n');
 }

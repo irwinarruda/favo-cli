@@ -7,11 +7,13 @@ import { addMachine } from '@favo/contracts/rpc/machines/add-machine';
 import { installMachine } from '@favo/contracts/rpc/machines/install-machine';
 import { provisionSeat } from '@favo/contracts/rpc/seats/provision-seat';
 import { repairSeats } from '@favo/contracts/rpc/seats/repair-seats';
-import { HookVersions } from '@favo/domain/hooks/provider-hook';
+import { HookVersions, hookCommandOf } from '@favo/domain/hooks/provider-hook';
 import { ProbeCommands } from '@favo/domain/machines/remote-commands';
+import { ProviderOrder } from '@favo/domain/providers/provider';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { EntryKind } from '@favo/domain/sharing/shared-item';
 import { createTestServer, Home, seedClaudeBase } from '#test/support/test-server';
+import OpencodePlugin from '@/modules/providers/utils/opencode-plugin.txt';
 
 const Settings = `${Home}/.claude/settings.json`;
 const CodexHooks = `${Home}/.codex/hooks.json`;
@@ -30,6 +32,21 @@ async function serverWithSeat(options?: Parameters<typeof createTestServer>[0]) 
 function stateOf(hooks: { provider: string; state: string }[], provider: string) {
   return hooks.find((hook) => hook.provider === provider)?.state;
 }
+
+describe('the version of a hook', () => {
+  it('goes up when its text changes, and only then, because Codex asks every seat to trust a new one', () => {
+    const texts = ProviderOrder.map((id) => {
+      const text = id === 'opencode' ? OpencodePlugin : [false, true].map((isWindows) => hookCommandOf(id, isWindows));
+      return [`${id}:${HookVersions[id]}`, Bun.SHA256.hash(String(text).replaceAll('\r\n', '\n'), 'hex').slice(0, 12)];
+    });
+    expect(Object.fromEntries(texts)).toEqual({
+      'claude:1': '9214ae53b26f',
+      'codex:1': '874e0ceaaef6',
+      'antigravity:2': 'e367a9800593',
+      'opencode:1': '1a809f0fc4aa',
+    });
+  });
+});
 
 describe('favo hooks install', () => {
   it('touches nothing until it is asked', async () => {

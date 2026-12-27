@@ -1,0 +1,5 @@
+language js(typescript, jsx)
+
+TsImportType() as $type where {
+  register_diagnostic(span=$type, message="Import the type at the top, where the rules about imports see it.", severity="error")
+}

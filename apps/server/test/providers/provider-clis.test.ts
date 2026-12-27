@@ -70,6 +70,13 @@ describe('Claude Code usage', () => {
     return new ClaudeProviderCli(processes).limits(session, CheckedAt);
   }
 
+  it('asks for the numbers alone, so nothing is sent to a model', async () => {
+    const processes = new ScriptedProcessRunner();
+    processes.converse(server, [answerLine({ rate_limits_available: true })]);
+    await new ClaudeProviderCli(processes).limits(session, CheckedAt);
+    const requests = processes.writes.map(({ line }) => JSON.parse(line).request);
+    expect(requests).toEqual([{ subtype: 'initialize' }, { subtype: 'get_usage', skip_behaviors: true }]);
+  });
   it('reads the session and the week, and ignores every codenamed field', async () => {
     const usage = await read({
       subscription_type: 'max',

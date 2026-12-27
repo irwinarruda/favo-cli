@@ -1,0 +1,12 @@
+language js(typescript, jsx)
+
+or {
+  JsReferenceIdentifier() as $name,
+  JsName() as $name,
+  JsLiteralExportName() as $name,
+  JsLiteralMemberName() as $name
+} where {
+  $name <: r"[A-Za-z0-9]+Sync",
+  ! $name <: r"(?:run|on|is[A-Za-z]*)Sync",
+  register_diagnostic(span=$name, message="A blocking call freezes the screen. Use the async one.", severity="error")
+}

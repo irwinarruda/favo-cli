@@ -51,9 +51,9 @@ export type UsageFilterChoices = Record<UsageFilterGroup, UsageFilterChoice[]>;
 
 export const NoUsageFilter: UsageFilter = { machines: [], accounts: [], providers: [] };
 
-export function stepIn<Value>(values: Value[], current: Value, step: number, wraps: boolean) {
+export function stepIn<Value>(values: Value[], current: Value, step: number, isWrapping: boolean) {
   const next = values.indexOf(current) + step;
-  if (wraps) return values[(next + values.length) % values.length]!;
+  if (isWrapping) return values[(next + values.length) % values.length]!;
   return values[Math.max(0, Math.min(values.length - 1, next))]!;
 }
 

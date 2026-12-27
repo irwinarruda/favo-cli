@@ -1,0 +1,11 @@
+language js(typescript, jsx)
+
+or {
+  `Bun.fetch`,
+  JsModuleSource() as $source where { $source <: r"['\"](?:bun|(?:node:)?(?:https?|http2))['\"]" },
+  JsImportCallExpression(arguments=$source) where {
+    $source <: r"(?s)\(\s*['\"](?:bun|(?:node:)?(?:https?|http2))['\"].*"
+  }
+} as $download where {
+  register_diagnostic(span=$download, message="Download with the global fetch, the only one the startup gate can see.", severity="error")
+}

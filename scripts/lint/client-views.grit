@@ -1,0 +1,13 @@
+language js(typescript, jsx)
+
+or {
+  `useApp()` as $call where {
+    register_diagnostic(span=$call, message="Select one value, as in useApp((state) => state.colors). The whole store redraws the screen on every change.", severity="error")
+  },
+  `useApp.getState()` as $call where {
+    register_diagnostic(span=$call, message="A view reads the store with useApp(selector), so it redraws when the value changes.", severity="error")
+  },
+  `memo($component, $compare)` as $call where {
+    register_diagnostic(span=$call, message="Give memo no comparison of its own. Change an entity through its with* methods, so a new one means a redraw.", severity="error")
+  }
+}

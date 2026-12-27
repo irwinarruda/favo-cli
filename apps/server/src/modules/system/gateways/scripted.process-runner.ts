@@ -77,7 +77,7 @@ export class ScriptedProcessRunner extends ProcessRunner {
         writes.push({ commandLine, line });
         if (responder) {
           void Promise.resolve(responder(line)).then((answered) => {
-            const emitted = answered === undefined ? [] : Array.isArray(answered) ? answered : [answered];
+            const emitted = [answered ?? []].flat();
             for (const entry of emitted) for (const listener of listeners) listener(entry);
           });
           return;

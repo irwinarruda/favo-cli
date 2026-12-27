@@ -1,0 +1,8 @@
+language js(typescript, jsx)
+
+or {
+  JsStringLiteralExpression() as $color where { $color <: r"^['\"]#[0-9a-fA-F]{3,8}['\"]$" },
+  JsxString() as $color where { $color <: r"^['\"]#[0-9a-fA-F]{3,8}['\"]$" }
+} where {
+  register_diagnostic(span=$color, message="Colors come from the active theme: useApp((state) => state.colors).", severity="error")
+}

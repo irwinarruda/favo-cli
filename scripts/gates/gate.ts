@@ -72,7 +72,7 @@ export function explainFailure(gate: GateResult) {
     headroom === 0
       ? []
       : [
-          `If you meant to: in ${BudgetsFile}, give ${id} the baseline ${measured}, update docs/quality-gates.md, and say why in the pull request.`,
+          `If you meant to: in ${BudgetsFile}, give ${id} the baseline ${measured} and the current version as measuredAt, and say why in the pull request.`,
         ];
   return [
     `measured ${formatAmount(measured, unit)}, limit ${formatAmount(limit, unit)}, ${roomOf(gate)}${exact}`,

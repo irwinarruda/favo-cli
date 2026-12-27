@@ -93,13 +93,13 @@ function _isDue(machine: Machine, machineLimits: Record<string, MachineLimits>) 
   return machine.canRead && (!limits || Date.now() - limits.readAt >= LimitsFreshForMs);
 }
 
-function _sameSeat(left: SeatLimitsView, right: SeatLimitsView) {
+function _isSameSeat(left: SeatLimitsView, right: SeatLimitsView) {
   return left.account === right.account && left.provider === right.provider;
 }
 
 function _withLastGood(previous: SeatLimitsView[], next: SeatLimitsView[]) {
   return next.map((seat) => {
-    const last = previous.find((candidate) => _sameSeat(candidate, seat));
+    const last = previous.find((candidate) => _isSameSeat(candidate, seat));
     const identity = seat.identity ?? last?.identity;
     const plan = seat.plan ?? last?.plan;
     return { ...seat, identity, plan, usage: keepLastGoodLimits(last?.usage, seat.usage) };

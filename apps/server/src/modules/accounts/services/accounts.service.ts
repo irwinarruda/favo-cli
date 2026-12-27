@@ -5,7 +5,7 @@ import {
   normalizeHiddenProviders,
   PersonalAccount,
 } from '@favo/domain/accounts/account';
-import { nativePath, pathsOverlap } from '@favo/domain/directories/directory-input';
+import { arePathsOverlapping, nativePath } from '@favo/domain/directories/directory-input';
 import { type ProviderId, ProviderOrder, Providers } from '@favo/domain/providers/provider';
 import { assertDomain, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { ownValue } from '@favo/domain/shared/own-value';
@@ -115,7 +115,7 @@ export class AccountsService {
     const realSource = await this.fileSystem.realPath(source);
     for (const folder of [this.paths.root, ...bases]) {
       assertDomain(
-        !pathsOverlap(realSource, await this.fileSystem.realPath(folder)),
+        !arePathsOverlapping(realSource, await this.fileSystem.realPath(folder)),
         DomainErrorCode.adoptSourceProtected,
         `favo never moves ${folder}, and ${from} overlaps it.`
       );
