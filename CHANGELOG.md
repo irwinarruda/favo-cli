@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Going up or down with the arrows now reaches the very top and bottom of the comb, so you no longer need the mouse to see the first hive's title or the last hive's border. The theme, provider and usage filter lists show the heading above their first row again too.
+
 ## [0.24.0] - 2026-12-27
 
 ### Added

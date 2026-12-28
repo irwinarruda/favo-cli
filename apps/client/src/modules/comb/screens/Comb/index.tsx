@@ -29,6 +29,7 @@ const WideWidth = 100;
 const DetailWidth = 44;
 const TallHeight = 30;
 const MinimumListHeight = 6;
+const RowInset = 2;
 
 export function Comb({ onQuit }: { onQuit(): void }) {
   const colors = useApp((state) => state.colors);
@@ -62,6 +63,8 @@ export function Comb({ onQuit }: { onQuit(): void }) {
   const installThreadHooks = useApp((state) => state.installThreadHooks);
   const isUsageOpen = useApp((state) => state.isUsageOpen);
   const isProviderClisOpen = useApp((state) => state.isProviderClisOpen);
+  const isLastRowSelected = useApp((state) => state.selectedRow?.key === state.combRows.at(-1)?.key);
+  const [keyMoves, setKeyMoves] = useState(0);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation>();
   const [runningClis, setRunningClis] = useState<ProviderCliTarget[]>([]);
@@ -173,6 +176,7 @@ export function Comb({ onQuit }: { onQuit(): void }) {
 
   useCombKeys({
     isEnabled: !isDialogOpen && !isMovingMachine && !isDesktopAppBusy,
+    onMove: () => setKeyMoves((count) => count + 1),
     onHelp: () => setIsHelpOpen(true),
     onQuit,
     onRemoveAccount,
@@ -189,6 +193,13 @@ export function Comb({ onQuit }: { onQuit(): void }) {
   useEffect(() => {
     if (shownKey) scrollRef.current?.scrollChildIntoView(shownKey, { align: isMovingMachine ? 'start' : 'nearest' });
   }, [shownKey, movingPosition]);
+
+  useEffect(() => {
+    const list = scrollRef.current;
+    if (!list || !selectedRow) return;
+    if (isLastRowSelected) list.scrollTo(list.scrollHeight);
+    list.scrollChildIntoView(selectedRow.key, { inset: isLastRowSelected || !selectedRow.account ? 0 : RowInset });
+  }, [keyMoves]);
 
   useEffect(() => {
     if (canAskAboutRunning) askAboutRunning();

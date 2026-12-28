@@ -340,6 +340,15 @@ describe('the filters', () => {
     expect(app.state.isUsageFilterOpen).toBe(false);
     expect(app.state.isUsageOpen).toBe(true);
   });
+  test('show the heading above the first row when you come back up to it', async () => {
+    const { app, press, pressArrow, captureCharFrame } = await openTokens({ width: 129, height: 16 });
+    await press('f');
+    await pressArrow(...Array<'down'>(6).fill('down'));
+    expect(captureCharFrame()).not.toContain('Machines');
+    await pressArrow(...Array<'up'>(6).fill('up'));
+    expect(app.state.usageFilterCursor).toBe(0);
+    expect(captureCharFrame()).toMatch(/Machines[^\n]*\n[^\n]*▸ ⬢ macbook/);
+  });
   test('open with a click on the status row', async () => {
     const { app, clickOn, waitFor } = await openTokens();
     await clickOn('all machines');

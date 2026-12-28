@@ -1,7 +1,7 @@
 import { type UsageFilterChoice, type UsageFilterGroup, UsageFilterGroups } from '@favo/domain/usage/usage-view';
 import type { ScrollBoxRenderable } from '@opentui/core';
 import { useKeyboard, useTerminalDimensions } from '@opentui/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dialog } from '@/shared/components/Dialog';
 import { KeyHint } from '@/shared/components/KeyHint';
 import { useApp } from '@/shared/stores/app';
@@ -9,6 +9,7 @@ import { Hex } from '@/shared/theme/glyphs';
 
 const DialogWidth = 50;
 const DialogChrome = 10;
+const HeadingHeight = 1;
 const NameWidth = 26;
 const GroupLabels: Record<UsageFilterGroup, string> = {
   machines: 'Machines',
@@ -51,6 +52,7 @@ export function FilterDialog() {
   const keepOnlyUsageFilterAtCursor = useApp((state) => state.keepOnlyUsageFilterAtCursor);
   const clearUsageFilter = useApp((state) => state.clearUsageFilter);
   const closeUsageFilter = useApp((state) => state.closeUsageFilter);
+  const [keyMoves, setKeyMoves] = useState(0);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const groups = UsageFilterGroups.filter((group) => choices[group].length > 0);
   const rows = groups.flatMap((group) => choices[group].map((choice) => ({ group, choice })));
@@ -58,9 +60,14 @@ export function FilterDialog() {
   const currentId = current ? `filter:${current.group}:${current.choice.id}` : undefined;
   const listHeight = Math.min(rows.length + groups.length * 2 - 1, Math.max(height - DialogChrome, 4));
 
+  function onMove(step: number) {
+    moveUsageFilterCursor(step);
+    setKeyMoves((count) => count + 1);
+  }
+
   useKeyboard((key) => {
-    if (key.name === 'down' || key.name === 'j') moveUsageFilterCursor(1);
-    else if (key.name === 'up' || key.name === 'k') moveUsageFilterCursor(-1);
+    if (key.name === 'down' || key.name === 'j') onMove(1);
+    else if (key.name === 'up' || key.name === 'k') onMove(-1);
     else if (key.name === 'space') toggleUsageFilterAt();
     else if (key.name === 'o') keepOnlyUsageFilterAtCursor();
     else if (key.name === 'a') clearUsageFilter();
@@ -70,6 +77,10 @@ export function FilterDialog() {
   useEffect(() => {
     if (currentId) scrollRef.current?.scrollChildIntoView(currentId);
   }, [currentId]);
+
+  useEffect(() => {
+    if (currentId) scrollRef.current?.scrollChildIntoView(currentId, { inset: HeadingHeight });
+  }, [keyMoves]);
 
   return (
     <Dialog title="filters" width={DialogWidth}>

@@ -1,6 +1,6 @@
 import type { ScrollBoxRenderable } from '@opentui/core';
 import { useKeyboard, useTerminalDimensions } from '@opentui/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { HiddenProviderRow } from '@/modules/accounts/app/services/ProviderVisibilityService';
 import { Dialog } from '@/shared/components/Dialog';
 import { KeyHint } from '@/shared/components/KeyHint';
@@ -10,6 +10,7 @@ import { Hex } from '@/shared/theme/glyphs';
 
 const DialogWidth = 54;
 const DialogChrome = 11;
+const HeadingHeight = 1;
 const NameWidth = 14;
 
 type ProviderRowProps = { row: HiddenProviderRow; isCurrent: boolean; onToggle(): Promise<void> };
@@ -59,6 +60,7 @@ export function ProviderVisibility() {
   const toggleHiddenProviderAt = useApp((state) => state.toggleHiddenProviderAt);
   const showAllProvidersOnModalMachine = useApp((state) => state.showAllProvidersOnModalMachine);
   const closeHiddenProviders = useApp((state) => state.closeHiddenProviders);
+  const [keyMoves, setKeyMoves] = useState(0);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const error = useError();
   const clampedCursor = Math.min(cursor, Math.max(rows.length - 1, 0));
@@ -71,9 +73,14 @@ export function ProviderVisibility() {
     await toggleHiddenProviderAt();
   }
 
+  function onMove(step: number) {
+    moveHiddenProvidersCursor(step);
+    setKeyMoves((count) => count + 1);
+  }
+
   useKeyboard((key) => {
-    if (key.name === 'down' || key.name === 'j') moveHiddenProvidersCursor(1);
-    else if (key.name === 'up' || key.name === 'k') moveHiddenProvidersCursor(-1);
+    if (key.name === 'down' || key.name === 'j') onMove(1);
+    else if (key.name === 'up' || key.name === 'k') onMove(-1);
     else if (key.name === 'space') void error.handle(toggleHiddenProviderAt)();
     else if (key.name === 'a') void error.handle(showAllProvidersOnModalMachine)();
     else if (key.name === 'escape' || key.name === 'return' || key.name === 'f') closeHiddenProviders();
@@ -82,6 +89,10 @@ export function ProviderVisibility() {
   useEffect(() => {
     if (currentId) scrollRef.current?.scrollChildIntoView(currentId);
   }, [currentId]);
+
+  useEffect(() => {
+    if (currentId) scrollRef.current?.scrollChildIntoView(currentId, { inset: HeadingHeight });
+  }, [keyMoves]);
 
   if (!machine) return undefined;
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
-import { mockDb } from '@/__tests__/db';
+import { accountOf, mockDb } from '@/__tests__/db';
 import { renderApp } from '@/__tests__/utils/renderApp';
 import { Account } from '@/modules/comb/app/entities/Account';
 import { Seat } from '@/modules/comb/app/entities/Seat';
@@ -144,6 +144,102 @@ describe('the comb', () => {
     await flush();
     await renderOnce();
     expect(captureCharFrame()).toContain('studio · bee@studio');
+  });
+});
+
+describe('scrolling the comb with the keyboard', () => {
+  const Short = { width: 120, height: 16 };
+
+  function listOf(frame: string) {
+    const lines = frame.split('\n');
+    const right = lines.find((line) => line.includes(' cell '))!.lastIndexOf('╭');
+    return lines.map((line) => line.slice(0, right).trimEnd()).join('\n');
+  }
+
+  async function pressToEdge(view: Awaited<ReturnType<typeof open>>, direction: 'up' | 'down') {
+    await view.pressArrow(...view.app.state.combRows.map(() => direction));
+    return listOf(view.captureCharFrame());
+  }
+
+  async function wheel(view: Awaited<ReturnType<typeof open>>, direction: 'up' | 'down') {
+    for (let step = 0; step < 5; step++) await view.mockMouse.scroll(10, 6, direction);
+    await view.flush();
+    await view.renderOnce();
+    return listOf(view.captureCharFrame());
+  }
+
+  test('leaves the mouse nothing to show above the first row', async () => {
+    const view = await open(Short);
+    await pressToEdge(view, 'down');
+    const top = await pressToEdge(view, 'up');
+    expect(view.app.state.selectedSeat?.key).toBe('seat:local/personal/claude');
+    expect(top).toContain('╭─ ⬢ macbook · this machine');
+    expect(top).toContain('personal base');
+    expect(await wheel(view, 'up')).toBe(top);
+  });
+  test('leaves the mouse nothing to show below an empty last hive', async () => {
+    const view = await open(Short);
+    const bottom = await pressToEdge(view, 'down');
+    expect(view.app.state.selectedRow?.key).toBe('machine:studio');
+    expect(bottom).toContain('╰');
+    expect(await wheel(view, 'down')).toBe(bottom);
+  });
+  test.each([
+    { width: 150, height: 16 },
+    { width: 130, height: 12 },
+  ])('leaves the mouse nothing to show below a last cell shorter than the one beside it, in %o', async (screen) => {
+    const view = await open(screen);
+    const missing = { isInstalled: false };
+    mockDb.machineStatuses.studio = { state: 'online', directory: '/home/bee' };
+    mockDb.accounts.studio = [
+      accountOf('/home/bee', 'personal'),
+      accountOf('/home/bee', 'work', { codex: missing, antigravity: missing, opencode: missing }),
+    ];
+    await view.app.state.refreshMachine('studio');
+    const bottom = await pressToEdge(view, 'down');
+    expect(view.app.state.selectedSeat?.key).toBe('seat:studio/work/claude');
+    expect(bottom).toContain('▸');
+    expect(await wheel(view, 'down')).toBe(bottom);
+  });
+  test('shows the hive and the account when it goes up to the first row of a hive', async () => {
+    const view = await open({ width: 120, height: 12 });
+    await pressToEdge(view, 'down');
+    await view.pressArrow('up', 'up', 'up', 'up');
+    expect(view.app.state.selectedSeat?.key).toBe('seat:devbox/personal/claude');
+    const list = listOf(view.captureCharFrame());
+    expect(list).toContain('╭─ ⬢ devbox · bee@devbox');
+    expect(list).toContain('personal base');
+  });
+  test('brings the top back with an arrow after the mouse left it', async () => {
+    const view = await open(Short);
+    const top = listOf(view.captureCharFrame());
+    expect(await wheel(view, 'down')).not.toBe(top);
+    await view.pressArrow('up');
+    expect(listOf(view.captureCharFrame())).toBe(top);
+  });
+  test('stays still under a click, so the second click opens the same seat', async () => {
+    const view = await open(Short);
+    const lines = () => listOf(view.captureCharFrame()).split('\n');
+    const top = lines().findIndex((line) => line.includes('macbook'));
+    for (let step = 0; step < 5 && !lines()[top]!.includes('codex'); step++) {
+      await view.mockMouse.scroll(10, 6, 'down');
+      await view.flush();
+      await view.renderOnce();
+    }
+    expect(lines()[top]).toContain('⬢ codex');
+    await view.clickOn('⬢ codex');
+    expect(view.app.state.selectedSeat?.key).toBe('seat:local/personal/codex');
+    expect(lines()[top]).toContain('▸ ⬢ codex');
+  });
+  test('brings an empty first hive back with an arrow after the mouse left it', async () => {
+    const view = await open({ width: 120, height: 12 });
+    view.app.state.arrangeMachines(['studio', 'local', 'devbox']);
+    await view.press('TAB', 'TAB', 'TAB');
+    expect(view.app.state.selectedRow?.key).toBe('machine:studio');
+    const top = listOf(view.captureCharFrame());
+    expect(await wheel(view, 'down')).not.toBe(top);
+    await view.pressArrow('up');
+    expect(listOf(view.captureCharFrame())).toBe(top);
   });
 });
 
@@ -487,6 +583,16 @@ describe('choosing a theme', () => {
     await press('k');
     await waitForFrame((frame) => frame.includes('Midnight'));
     expect(app.state.theme.id).toBe('midnight');
+  });
+  test('shows the heading above the first theme when you come back up to it', async () => {
+    const { app, press, pressArrow, waitFor, captureCharFrame } = await open({ width: 120, height: 20 });
+    await press('t');
+    await waitFor(() => app.state.isThemePickerOpen);
+    await pressArrow('up');
+    expect(captureCharFrame()).not.toContain('BUILT IN');
+    await pressArrow('down');
+    expect(app.state.theme.id).toBe('honey');
+    expect(captureCharFrame()).toContain('BUILT IN');
   });
   test('names a theme file that could not load', async () => {
     const { app, press, waitForFrame } = await open();
@@ -1415,6 +1521,18 @@ describe('hiding providers', () => {
     await pressEscape();
     expect(app.state.isHiddenProvidersOpen).toBe(false);
     expect(captureCharFrame()).not.toContain('providers on macbook');
+  });
+  test('shows the account above its first provider when you come back up to it', async () => {
+    const { app, press, pressArrow, waitForFrame, captureCharFrame } = await open({ width: 120, height: 16 });
+    await press('f');
+    await waitForFrame((text) => text.includes('providers on macbook'));
+    const rows = app.state.hiddenProviderRows.map(() => 'down' as const);
+    await pressArrow(...rows);
+    expect(app.state.hiddenProvidersCursor).toBe(rows.length - 1);
+    expect(captureCharFrame()).not.toMatch(/⬢ Claude Code +bee@hive/);
+    await pressArrow(...rows.map(() => 'up' as const));
+    expect(app.state.hiddenProvidersCursor).toBe(0);
+    expect(captureCharFrame()).toMatch(/personal base[^\n]*\n[^\n]*▸ ⬢ Claude Code/);
   });
   test('opens the modal by clicking f providers or the hidden badge, and toggles by clicking a row', async () => {
     const { app, select, press, clickOn, waitFor, waitForFrame } = await open();
