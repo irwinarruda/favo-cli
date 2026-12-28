@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-28
+
 ### Fixed
 
 - Going up or down with the arrows now reaches the very top and bottom of the comb, so you no longer need the mouse to see the first hive's title or the last hive's border. The theme, provider and usage filter lists show the heading above their first row again too.
@@ -306,7 +308,8 @@
 - A TUI that shows every machine, account and login, plus a command for everything it does.
 - Native on macOS, Linux and Windows, installed with `npm install --global favo-cli`.
 
-[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.24.1...HEAD
+[0.24.1]: https://github.com/irwinarruda/favo-cli/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/irwinarruda/favo-cli/compare/v0.23.1...v0.24.0
 [0.23.1]: https://github.com/irwinarruda/favo-cli/compare/v0.23.0...v0.23.1
 [0.23.0]: https://github.com/irwinarruda/favo-cli/compare/v0.22.0...v0.23.0
