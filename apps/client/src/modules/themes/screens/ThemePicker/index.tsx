@@ -2,13 +2,14 @@ import type { Theme } from '@favo/domain/themes/theme';
 import { ThemeSource } from '@favo/domain/themes/theme';
 import type { ScrollBoxRenderable } from '@opentui/core';
 import { useKeyboard, useTerminalDimensions } from '@opentui/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dialog } from '@/shared/components/Dialog';
 import { KeyHint } from '@/shared/components/KeyHint';
 import { useError } from '@/shared/error/useError';
 import { useApp } from '@/shared/stores/app';
 
 const ListChrome = 12;
+const HeadingHeight = 1;
 const NameWidth = 28;
 const Swatches = ['accent', 'accentBright', 'success', 'danger'] as const;
 
@@ -56,6 +57,7 @@ export function ThemePicker() {
   const movePreviewTheme = useApp((state) => state.movePreviewTheme);
   const closeThemePicker = useApp((state) => state.closeThemePicker);
   const applyPreviewTheme = useApp((state) => state.applyPreviewTheme);
+  const [keyMoves, setKeyMoves] = useState(0);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const error = useError();
   const builtIn = themes.filter((theme) => theme.source === ThemeSource.builtIn);
@@ -63,9 +65,14 @@ export function ThemePicker() {
   const headingRows = custom.length > 0 ? 3 : 1;
   const listHeight = Math.min(themes.length + headingRows, Math.max(height - ListChrome, 4));
 
+  function onMove(step: number) {
+    movePreviewTheme(step);
+    setKeyMoves((count) => count + 1);
+  }
+
   useKeyboard((key) => {
-    if (key.name === 'down' || key.name === 'j') movePreviewTheme(1);
-    if (key.name === 'up' || key.name === 'k') movePreviewTheme(-1);
+    if (key.name === 'down' || key.name === 'j') onMove(1);
+    if (key.name === 'up' || key.name === 'k') onMove(-1);
     if (key.name === 'return') void error.handle(applyPreviewTheme)();
     if (key.name === 'escape') closeThemePicker();
   });
@@ -73,6 +80,10 @@ export function ThemePicker() {
   useEffect(() => {
     scrollRef.current?.scrollChildIntoView(`theme:${previewedId}`);
   }, [previewedId]);
+
+  useEffect(() => {
+    scrollRef.current?.scrollChildIntoView(`theme:${previewedId}`, { inset: HeadingHeight });
+  }, [keyMoves]);
 
   return (
     <Dialog title="theme" width={60}>

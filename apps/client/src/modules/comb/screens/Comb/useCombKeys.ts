@@ -4,6 +4,7 @@ import { useApp } from '@/shared/stores/app';
 
 type CombKeys = {
   isEnabled: boolean;
+  onMove(): void;
   onHelp(): void;
   onQuit(): void;
   onRemoveAccount(): void;
@@ -14,7 +15,7 @@ type CombKeys = {
 };
 
 export function useCombKeys(props: CombKeys) {
-  const { isEnabled, onHelp, onQuit, onRemoveAccount, onForgetMachine, onUpdateProviderClis } = props;
+  const { isEnabled, onMove, onHelp, onQuit, onRemoveAccount, onForgetMachine, onUpdateProviderClis } = props;
   const { onOpenDesktopApp, onGoBackToThread } = props;
   const moveRow = useApp((state) => state.moveRow);
   const moveAccount = useApp((state) => state.moveAccount);
@@ -53,6 +54,11 @@ export function useCombKeys(props: CombKeys) {
     else if (selectedAccount && canHideProviders) openHiddenProviders(selectedAccount);
   }
 
+  function move(by: (delta: number) => void, delta: number) {
+    by(delta);
+    onMove();
+  }
+
   useKeyboard((key) => {
     if (key.ctrl && key.name === 'c') onQuit();
     if (!isEnabled) return;
@@ -64,13 +70,13 @@ export function useCombKeys(props: CombKeys) {
     else if (key.shift && key.name === 'h') void error.handle(hideSelectedSeat)();
     else if (key.shift && key.name === 's') void error.handle(openSelectedMachineShell)();
     else if (key.shift && key.name === 'm') startMachineMove();
-    else if (key.shift && key.name === 'tab') moveMachine(-1);
+    else if (key.shift && key.name === 'tab') move(moveMachine, -1);
     else if (key.name === 'q') onQuit();
-    else if (key.name === 'down' || key.name === 'j') moveRow(1);
-    else if (key.name === 'up' || key.name === 'k') moveRow(-1);
-    else if (key.name === 'right' || key.name === 'l') moveAccount(1);
-    else if (key.name === 'left' || key.name === 'h') moveAccount(-1);
-    else if (key.name === 'tab') moveMachine(1);
+    else if (key.name === 'down' || key.name === 'j') move(moveRow, 1);
+    else if (key.name === 'up' || key.name === 'k') move(moveRow, -1);
+    else if (key.name === 'right' || key.name === 'l') move(moveAccount, 1);
+    else if (key.name === 'left' || key.name === 'h') move(moveAccount, -1);
+    else if (key.name === 'tab') move(moveMachine, 1);
     else if (key.name === 'return') void error.handle(onOpenSelected)();
     else if (key.name === 'b') void error.handle(onGoBackToThread)();
     else if (key.name === 's') void error.handle(signInSelectedSeat)();
