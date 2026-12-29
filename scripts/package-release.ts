@@ -41,7 +41,13 @@ function findDependency(name: string, from: string) {
 }
 
 async function bundledPackages() {
-  const { metafile } = await Bun.build({ entrypoints: ['apps/cli/src/main.ts'], target: 'bun', metafile: true });
+  const { metafile } = await Bun.build({
+    entrypoints: ['apps/cli/src/main.ts'],
+    target: 'bun',
+    metafile: true,
+    define: { 'process.env.DEV': '"false"' },
+    minify: { syntax: true },
+  });
   const inputs = Object.keys(metafile!.inputs);
   const pending = inputs.flatMap((input) => PackageRoot.exec(input)?.[1] ?? []).map((root) => realpathSync(root));
   const found = new Set<string>();

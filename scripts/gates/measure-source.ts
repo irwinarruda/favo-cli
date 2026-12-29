@@ -1,8 +1,8 @@
 import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EntryPoint, FastStart, NoMuslLibrary } from '@/build-settings';
-import { PackagesAtStart, QuickCommands } from './budgets';
+import { EntryPoint, FastStart, NoMuslLibrary, NoReactDevtools } from '@/build-settings';
+import { DebugPackages, PackagesAtStart, QuickCommands } from './budgets';
 import type { Measurement } from './gate';
 
 export type Chunk = {
@@ -42,11 +42,14 @@ export function measureBundle(outputs: Outputs): Measurement[] {
   const chunks = Object.values(outputs);
   const startup = chunksAtStart(outputs);
   const unexpected = [...foldersByPackage(startup).keys()].filter((name) => !PackagesAtStart.includes(name));
-  const duplicates = [...foldersByPackage(chunks)].filter(([, folders]) => folders.size > 1);
+  const packages = foldersByPackage(chunks);
+  const debugging = DebugPackages.filter((name) => packages.has(name));
+  const duplicates = [...packages].filter(([, folders]) => folders.size > 1);
   return [
     { id: 'startup-code', measured: totalOf(startup) },
     { id: 'startup-packages', measured: unexpected.length, details: unexpected },
     { id: 'bundle-code', measured: totalOf(chunks) },
+    { id: 'debug-packages', measured: debugging.length, details: debugging },
     {
       id: 'duplicate-packages',
       measured: duplicates.length,
@@ -98,7 +101,7 @@ export async function measureWeb(folder: string): Promise<Measurement[]> {
 
 async function bundle(folder: string): Promise<Outputs> {
   const metafile = join(folder, 'meta.json');
-  const settings = [...FastStart, NoMuslLibrary, '--target=bun', '--external=@opentui/core-*'];
+  const settings = [...FastStart, NoMuslLibrary, NoReactDevtools, '--target=bun', '--external=@opentui/core-*'];
   await run([process.execPath, 'build', ...settings, `--outdir=${folder}`, `--metafile=${metafile}`, EntryPoint]);
   return (await Bun.file(metafile).json()).outputs;
 }
