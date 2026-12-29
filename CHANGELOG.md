@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- favo no longer carries React's developer tools. With `DEV=true` in your shell, the comb loaded them and tried to connect to a debugger on your computer. Without them, favo also takes about 2 MB less on disk on macOS and Linux.
+
 ## [0.24.1] - 2026-12-28
 
 ### Fixed

@@ -13,6 +13,7 @@ const Modules = 'node_modules/.bun';
 const Zod = `${Modules}/zod@4.6.7/node_modules/zod/index.js`;
 const React = `${Modules}/react@19.3.1/node_modules/react/index.js`;
 const OldReact = `${Modules}/react@18.0.0/node_modules/react/index.js`;
+const Devtools = `${Modules}/react-devtools-core@7.0.1/node_modules/react-devtools-core/dist/backend.js`;
 const OpenTui = `${Modules}/@opentui+core@0.9.17/node_modules/@opentui/core/index.js`;
 
 let folder: string;
@@ -51,6 +52,7 @@ describe('the bundle', () => {
       'startup-code': { measured: 120 },
       'startup-packages': { measured: 0 },
       'bundle-code': { measured: 1_120 },
+      'debug-packages': { measured: 0 },
       'duplicate-packages': { measured: 0 },
     });
   });
@@ -63,6 +65,10 @@ describe('the bundle', () => {
       'startup-code': { measured: 1_120 },
       'startup-packages': { measured: 2, details: ['react', '@opentui/core'] },
     });
+  });
+  it('names a debugging package, even one that only loads later', () => {
+    const debuggable = { ...lazy, './devtools.js': chunkOf([Devtools], 5) };
+    expect(measured(debuggable)['debug-packages']).toEqual({ measured: 1, details: ['react-devtools-core'] });
   });
   it('names a package bundled in two versions, with both places', () => {
     const doubled = { ...lazy, './old.js': chunkOf([OldReact], 5) };

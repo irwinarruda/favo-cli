@@ -2,6 +2,7 @@ import { binaryNameOf } from '@/build-settings';
 import { type Budget, Unit } from './gate';
 
 export const PackagesAtStart = ['zod'];
+export const DebugPackages = ['react-devtools-core'];
 
 export const QuickCommands = [['--version'], ['--help'], ['theme'], ['hook', 'claude']];
 
@@ -48,7 +49,16 @@ export const SourceBudgets: Budget[] = [
     protects:
       'the download and the time the comb takes to open (#64). A heavy dependency hides inside a 100 MB binary, and shows here.',
     investigate:
-      'run `bun build --target=bun --production --splitting --format=esm --external="@opentui/core-*" --outdir=/tmp/favo-bundle --metafile-md=/tmp/favo-bundle.md apps/cli/src/main.ts` and read which package grew.',
+      'run `bun build --target=bun --production --splitting --format=esm --define=process.env.DEV=\'"false"\' --external="@opentui/core-*" --outdir=/tmp/favo-bundle --metafile-md=/tmp/favo-bundle.md apps/cli/src/main.ts` and read which package grew.',
+  },
+  {
+    ...Invariant,
+    id: 'debug-packages',
+    name: 'Debugging packages in the binary',
+    protects:
+      'against React devtools in a release. It adds 2.3 MB, and OpenTUI starts it for anyone who has DEV=true in their shell.',
+    investigate:
+      'check NoReactDevtools in scripts/build-settings.ts, and how @opentui/react decides to load its devtools.',
   },
   {
     ...Invariant,

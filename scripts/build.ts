@@ -7,6 +7,7 @@ import {
   HostSystem,
   HostTarget,
   NoMuslLibrary,
+  NoReactDevtools,
   Targets,
 } from './build-settings';
 
@@ -27,7 +28,7 @@ for (const target of targets) {
   const outfile = `dist/${binaryNameOf(target)}`;
   const fastStart = hasBytecodeCrash(target) ? FastStart : [...FastStart, '--bytecode'];
   const compiled =
-    await $`${process.execPath} build --compile ${NoFolderAutoload} ${NoMuslLibrary} ${fastStart} ${runtimeOf(target)} --outfile=${outfile} ${EntryPoint}`
+    await $`${process.execPath} build --compile ${NoFolderAutoload} ${NoMuslLibrary} ${NoReactDevtools} ${fastStart} ${runtimeOf(target)} --outfile=${outfile} ${EntryPoint}`
       .quiet()
       .nothrow();
   if (compiled.exitCode !== 0) {
