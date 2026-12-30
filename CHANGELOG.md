@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.24.2] - 2026-12-30
+
 ### Fixed
 
 - favo no longer carries React's developer tools. With `DEV=true` in your shell, the comb loaded them and tried to connect to a debugger on your computer. Without them, favo also takes about 2 MB less on disk on macOS and Linux.
@@ -312,7 +314,8 @@
 - A TUI that shows every machine, account and login, plus a command for everything it does.
 - Native on macOS, Linux and Windows, installed with `npm install --global favo-cli`.
 
-[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.24.1...HEAD
+[Unreleased]: https://github.com/irwinarruda/favo-cli/compare/v0.24.2...HEAD
+[0.24.2]: https://github.com/irwinarruda/favo-cli/compare/v0.24.1...v0.24.2
 [0.24.1]: https://github.com/irwinarruda/favo-cli/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/irwinarruda/favo-cli/compare/v0.23.1...v0.24.0
 [0.23.1]: https://github.com/irwinarruda/favo-cli/compare/v0.23.0...v0.23.1
