@@ -2,11 +2,11 @@ import type { RpcTransport } from '@favo/contracts/rpc/envelope';
 import type { TerminalPlan } from '@favo/domain/terminal/terminal-plan';
 import { createCliRenderer, resolveRenderLib } from '@opentui/core';
 import { createRoot } from '@opentui/react';
-import { App } from '@/App';
 import { RendererTerminalGateway } from '@/shared/app/gateways/RendererTerminalGateway';
 import { SystemClipboardGateway } from '@/shared/app/gateways/SystemClipboardGateway';
 import { bootstrapAppContainer } from '@/shared/container/app';
 import { useApp } from '@/shared/stores/app';
+import { App } from './App';
 
 export type TuiOptions = {
   transport: RpcTransport;

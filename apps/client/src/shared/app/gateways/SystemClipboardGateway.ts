@@ -1,4 +1,4 @@
-import type { IClipboardGateway } from '@/shared/app/gateways/IClipboardGateway';
+import type { IClipboardGateway } from './IClipboardGateway';
 
 const ClipboardCommands = [['pbcopy'], ['clip.exe'], ['wl-copy'], ['xclip', '-selection', 'clipboard']];
 

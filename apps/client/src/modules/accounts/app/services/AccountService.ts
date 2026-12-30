@@ -49,7 +49,8 @@ export const createAccountService: ServiceCreator<AccountService> = (set, get) =
     }
   },
   openRenameAccount() {
-    if (get().selectedAccount) set({ isRenameAccountOpen: true, renameAccountError: undefined });
+    const { selectedAccount } = get();
+    if (selectedAccount) set({ isRenameAccountOpen: true, renameAccountError: undefined });
   },
   closeRenameAccount() {
     set({ isRenameAccountOpen: false, renameAccountError: undefined });

@@ -3,15 +3,10 @@ import { ProviderId, Providers } from '@favo/domain/providers/provider';
 import { parseJson } from '@favo/domain/shared/parse-json';
 import { LimitsUnavailableReason, unavailableLimits } from '@favo/domain/usage/seat-limits';
 import { z } from 'zod';
-import {
-  type LaunchEnvironment,
-  ProviderCli,
-  type ProviderSession,
-  type UpdateSwitchSearch,
-} from '@/modules/providers/gateways/provider-cli';
 import { type ClaudeLimitsResponse, claudeLimitsOf } from '@/modules/providers/utils/claude-limits';
 import type { FileSystem } from '@/modules/system/gateways/file-system';
 import type { ProcessRunner } from '@/modules/system/gateways/process-runner';
+import { type LaunchEnvironment, ProviderCli, type ProviderSession, type UpdateSwitchSearch } from './provider-cli';
 
 const StatusTimeoutMs = 15_000;
 const LimitsTimeoutMs = 10_000;

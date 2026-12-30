@@ -1,9 +1,4 @@
-import {
-  type PipedProcess,
-  type ProcessRequest,
-  type ProcessResult,
-  ProcessRunner,
-} from '@/modules/system/gateways/process-runner';
+import { type PipedProcess, type ProcessRequest, type ProcessResult, ProcessRunner } from './process-runner';
 
 type Reply = Partial<ProcessResult>;
 type Responder = (line: string) => string | string[] | undefined | Promise<string | string[] | undefined>;

@@ -3,6 +3,9 @@ import { isSameDirectory } from '@favo/domain/directories/directory-input';
 import { ProviderId, Providers } from '@favo/domain/providers/provider';
 import { InstallMethod, installSourceOf } from '@favo/domain/updates/install-source';
 import { LimitsUnavailableReason, unavailableLimits } from '@favo/domain/usage/seat-limits';
+import { antigravityLimitsOf } from '@/modules/providers/utils/antigravity-limits';
+import type { FileSystem } from '@/modules/system/gateways/file-system';
+import type { PipedProcess, ProcessRunner } from '@/modules/system/gateways/process-runner';
 import {
   type FoundThread,
   type LaunchEnvironment,
@@ -12,10 +15,7 @@ import {
   type ProviderSession,
   type ThreadSearch,
   type UpdateSwitchSearch,
-} from '@/modules/providers/gateways/provider-cli';
-import { antigravityLimitsOf } from '@/modules/providers/utils/antigravity-limits';
-import type { FileSystem } from '@/modules/system/gateways/file-system';
-import type { PipedProcess, ProcessRunner } from '@/modules/system/gateways/process-runner';
+} from './provider-cli';
 
 const StatusTimeoutMs = 15_000;
 const AuthenticateTimeoutMs = 8_000;

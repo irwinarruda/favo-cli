@@ -12,11 +12,11 @@ import {
   tokenTypesOf,
   unpricedNoteOf,
 } from '@favo/domain/usage/token-view';
-import { TokenBars } from '@/modules/usage/components/TokenBars';
-import { TokenTable } from '@/modules/usage/components/TokenTable';
-import type { UsagePageProps } from '@/modules/usage/components/UsagePageProps';
 import { Spinner } from '@/shared/components/Spinner';
 import { useApp } from '@/shared/stores/app';
+import { TokenBars } from './TokenBars';
+import { TokenTable } from './TokenTable';
+import type { UsagePageProps } from './UsagePageProps';
 
 const PageChrome = 12;
 const MaximumBarStretch = 3;

@@ -1,5 +1,5 @@
 import { RpcRequest, type RpcTransport } from '@favo/contracts/rpc/envelope';
-import { readLines } from '@/shared/rpc/read-lines';
+import { readLines } from './read-lines';
 
 export async function serveStdio(
   router: RpcTransport,

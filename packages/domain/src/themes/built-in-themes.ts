@@ -1,4 +1,4 @@
-import { type Theme, ThemeAppearance, type ThemeColors, ThemeSource } from '#domain/themes/theme';
+import { type Theme, ThemeAppearance, type ThemeColors, ThemeSource } from './theme';
 
 function dark(id: string, name: string, colors: ThemeColors): Theme {
   return { id, name, appearance: ThemeAppearance.dark, source: ThemeSource.builtIn, colors };

@@ -1,4 +1,4 @@
-import { keepNativeLibrary } from '@/keep-native-library';
+import { keepNativeLibrary } from './keep-native-library';
 
 const LibraryPathVariable = 'OPENTUI_LIB_PATH';
 

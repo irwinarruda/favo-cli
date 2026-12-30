@@ -22,7 +22,6 @@ import {
   threadsToDrop,
 } from '@favo/domain/threads/thread';
 import type { ThreadRepository } from '@/modules/accounts/repositories/thread.repository';
-import type { SeatsService } from '@/modules/accounts/services/seats.service';
 import { type Herdr, HerdrAnswer } from '@/modules/herdr/gateways/herdr';
 import type { ProvidersService } from '@/modules/providers/services/providers.service';
 import type { Clock } from '@/modules/system/gateways/clock';
@@ -30,6 +29,7 @@ import type { FileSystem } from '@/modules/system/gateways/file-system';
 import type { ProcessRunner } from '@/modules/system/gateways/process-runner';
 import type { FavoPaths } from '@/shared/config/favo-paths';
 import type { HostFacts } from '@/shared/config/host-facts';
+import type { SeatsService } from './seats.service';
 
 const ReportAttempts = 20;
 const ReportPauseMs = 500;

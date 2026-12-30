@@ -1,10 +1,10 @@
 import { UpdateVariables } from '@favo/domain/providers/provider';
 import { parseJson } from '@favo/domain/shared/parse-json';
 import { z } from 'zod';
-import type { Clock } from '@/modules/system/gateways/clock';
-import type { FileSystem } from '@/modules/system/gateways/file-system';
-import type { ProcessRunner } from '@/modules/system/gateways/process-runner';
-import { ShellEnvironment } from '@/modules/system/gateways/shell-environment';
+import type { Clock } from './clock';
+import type { FileSystem } from './file-system';
+import type { ProcessRunner } from './process-runner';
+import { ShellEnvironment } from './shell-environment';
 
 const Marker = '__FAVO_PATH__';
 const ProbedVariables = ['PATH', ...UpdateVariables];

@@ -1,4 +1,4 @@
-import { create, type StateCreator } from 'zustand';
+import { create, type StoreApi } from 'zustand';
 import { composeServices, computed } from '@/libs/zustand';
 import { type AccountService, createAccountService } from '@/modules/accounts/app/services/AccountService';
 import {
@@ -33,7 +33,13 @@ export type AppService = ThemeService &
   ProviderCliService &
   ToastService;
 
-export type ServiceCreator<T> = StateCreator<AppService, [], [], T>;
+type OwnFields<Service> = Partial<Service> & { [Field in Exclude<keyof AppService, keyof Service>]?: never };
+export type SetOwn<Service> = (change: OwnFields<Service> | ((state: AppService) => OwnFields<Service>)) => void;
+export type ServiceCreator<Service> = (
+  set: SetOwn<Service>,
+  get: () => AppService,
+  store: StoreApi<AppService>
+) => Service;
 
 export const useApp = create<AppService>()(
   computed((...args) =>

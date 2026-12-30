@@ -2,11 +2,11 @@ import { expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
-interface Chunk {
+type Chunk = {
   entryPoint?: string;
   inputs: Record<string, unknown>;
   imports: { path: string; kind: string }[];
-}
+};
 
 const Main = `${import.meta.dir}/../src/main.ts`;
 

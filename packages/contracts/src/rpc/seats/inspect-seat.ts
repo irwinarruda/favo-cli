@@ -1,6 +1,6 @@
 import { defineMethod, MethodRouting } from '#contracts/rpc/method';
-import { SeatParams } from '#contracts/rpc/seats/seat-params';
 import { SeatInspection } from '#contracts/rpc/views';
+import { SeatParams } from './seat-params';
 
 export const inspectSeat = defineMethod({
   name: 'seats.inspect',

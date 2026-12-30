@@ -1,5 +1,5 @@
 import { mockDb } from '@/__tests__/db';
-import type { IThemeRepository } from '@/modules/themes/app/repositories/IThemeRepository';
+import type { IThemeRepository } from './IThemeRepository';
 
 export class TestThemeRepository implements IThemeRepository {
   async getThemes() {

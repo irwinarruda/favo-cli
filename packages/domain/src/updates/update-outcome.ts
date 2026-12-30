@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ValueOf } from '#domain/shared/value-of';
-import { SignedInstall } from '#domain/updates/signed-install';
+import { SignedInstall } from './signed-install';
 
 export const UpdateState = {
   updating: 'updating',

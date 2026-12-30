@@ -8,7 +8,7 @@ import {
   type ProviderSession,
   type ThreadSearch,
   type UpdateSwitchSearch,
-} from '@/modules/providers/gateways/provider-cli';
+} from './provider-cli';
 
 export class ScriptedProviderCli extends ProviderCli {
   readonly sessions: ProviderSession[] = [];
@@ -51,7 +51,8 @@ export class ScriptedProviderCli extends ProviderCli {
   }
 
   override async updateSwitch(search: UpdateSwitchSearch) {
-    return this.updateOffUnless?.(search) ?? this.updateOff;
+    const updateOff = this.updateOffUnless ? this.updateOffUnless(search) : undefined;
+    return updateOff ?? this.updateOff;
   }
 
   override async isolationArguments() {

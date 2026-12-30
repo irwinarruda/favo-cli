@@ -1,5 +1,5 @@
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
-import { PriceSource } from '@/modules/usage/gateways/price-source';
+import { PriceSource } from './price-source';
 
 export class ScriptedPriceSource extends PriceSource {
   table?: unknown;

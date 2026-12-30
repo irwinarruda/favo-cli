@@ -1,7 +1,7 @@
 import type { RpcClient } from '@favo/contracts/rpc/client';
 import { listThemes } from '@favo/contracts/rpc/themes/list-themes';
 import { selectTheme } from '@favo/contracts/rpc/themes/select-theme';
-import type { IThemeRepository } from '@/modules/themes/app/repositories/IThemeRepository';
+import type { IThemeRepository } from './IThemeRepository';
 
 export class ApiThemeRepository implements IThemeRepository {
   constructor(private readonly client: RpcClient) {}

@@ -6,11 +6,11 @@ import type { UsageKeysProps, UsagePageProps } from '@/modules/usage/components/
 import { Cost, CostKeys } from '@/modules/usage/screens/Cost';
 import { Limits } from '@/modules/usage/screens/Limits';
 import { Tokens, TokensKeys } from '@/modules/usage/screens/Tokens';
-import { FilterDialog } from '@/modules/usage/screens/Usage/FilterDialog';
 import { KeyHint } from '@/shared/components/KeyHint';
 import { useError } from '@/shared/error/useError';
 import { useApp } from '@/shared/stores/app';
 import { Hex } from '@/shared/theme/glyphs';
+import { FilterDialog } from './FilterDialog';
 
 const TickMs = 15_000;
 const WideKeyBarWidth = 96;

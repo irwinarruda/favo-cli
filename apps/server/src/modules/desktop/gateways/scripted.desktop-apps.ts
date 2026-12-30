@@ -1,6 +1,6 @@
 import type { DesktopAppSpec, DesktopLaunch } from '@favo/domain/desktop/desktop-app';
 import type { ProviderId } from '@favo/domain/providers/provider';
-import { DesktopApps, type InstalledDesktopApp } from '@/modules/desktop/gateways/desktop-apps';
+import { DesktopApps, type InstalledDesktopApp } from './desktop-apps';
 
 export class ScriptedDesktopApps extends DesktopApps {
   readonly opened: { provider: ProviderId; launch: DesktopLaunch }[] = [];

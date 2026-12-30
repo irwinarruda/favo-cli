@@ -4,9 +4,9 @@ import { isTokenCount } from '@favo/contracts/rpc/usage/read-token-usage';
 import { type Machine, RemoteSystem, remoteBinaryOf, SshFailureCode } from '@favo/domain/machines/machine';
 import { stripControlCharacters, stripControlCharactersDeep } from '@favo/domain/shared/control-characters';
 import { assertDomain, DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
-import { RemoteBackends } from '@/modules/machines/gateways/remote-backends';
-import type { Ssh } from '@/modules/machines/gateways/ssh';
 import type { PipedProcess } from '@/modules/system/gateways/process-runner';
+import { RemoteBackends } from './remote-backends';
+import type { Ssh } from './ssh';
 
 const RequestTimeoutMs = 45_000;
 const TokenCountTimeoutMs = 15 * 60_000;

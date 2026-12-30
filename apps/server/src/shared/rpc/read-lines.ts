@@ -50,7 +50,7 @@ export async function readTail(
   const pieces: Uint8Array[] = [];
   let pieceBytes = 0;
   for (let read = await reader.read(); !read.done; read = await reader.read()) {
-    onRead?.();
+    if (onRead) onRead();
     pieces.push(read.value);
     pieceBytes += read.value.length;
     while (pieceBytes - pieces[0]!.length >= maximumBytes) pieceBytes -= pieces.shift()!.length;

@@ -1,5 +1,5 @@
-import { Ssh } from '@/modules/machines/gateways/ssh';
 import type { PipedProcess, ProcessResult } from '@/modules/system/gateways/process-runner';
+import { Ssh } from './ssh';
 
 export class ScriptedSsh extends Ssh {
   readonly commands: string[] = [];
@@ -35,7 +35,7 @@ export class ScriptedSsh extends Ssh {
   }
 
   async upload(target: string, localPath: string, remotePath: string, isCompressed: boolean) {
-    await this.beforeUpload?.(target);
+    if (this.beforeUpload) await this.beforeUpload(target);
     this.uploads.push({ target, localPath, remotePath, isCompressed });
     return { code: this.uploadCode, stdout: '', stderr: '' };
   }

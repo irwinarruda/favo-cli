@@ -1,5 +1,5 @@
 import type { HerdrPane, HerdrReport } from '@favo/domain/terminal/herdr';
-import { Herdr, HerdrAnswer } from '@/modules/herdr/gateways/herdr';
+import { Herdr, HerdrAnswer } from './herdr';
 
 export class ScriptedHerdr extends Herdr {
   readonly reports: (HerdrReport & { pane: HerdrPane })[] = [];

@@ -2,15 +2,10 @@ import { LoginState } from '@favo/contracts/rpc/views';
 import { ProviderId } from '@favo/domain/providers/provider';
 import { parseJson } from '@favo/domain/shared/parse-json';
 import { z } from 'zod';
-import {
-  ProviderCli,
-  type ProviderSession,
-  type ThreadSearch,
-  type UpdateSwitchSearch,
-} from '@/modules/providers/gateways/provider-cli';
 import { stripAnsi } from '@/modules/providers/utils/strip-ansi';
 import type { FileSystem } from '@/modules/system/gateways/file-system';
 import type { ProcessRunner } from '@/modules/system/gateways/process-runner';
+import { ProviderCli, type ProviderSession, type ThreadSearch, type UpdateSwitchSearch } from './provider-cli';
 
 const StatusTimeoutMs = 15_000;
 const StandaloneFlag = '--standalone';

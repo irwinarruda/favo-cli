@@ -4,8 +4,8 @@ import { dirname } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
 import { assertDomain, DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
-import { ReleaseAssets } from '@/modules/machines/gateways/release-assets';
 import { renameOver } from '@/modules/system/utils/rename-over';
+import { ReleaseAssets } from './release-assets';
 
 const ReleaseBaseUrl = 'https://github.com/irwinarruda/favo-cli/releases/download';
 const DownloadFolder = /\/download$/;

@@ -1,5 +1,5 @@
-import { formatDollars, formatPercent, formatTokens } from '#domain/usage/token-format';
-import { NoPriceTableMessage, PricesFreshForMs } from '#domain/usage/token-prices';
+import { formatDollars, formatPercent, formatTokens } from './token-format';
+import { NoPriceTableMessage, PricesFreshForMs } from './token-prices';
 import {
   cachedPercentOf,
   type TokenChart,
@@ -8,8 +8,8 @@ import {
   TokenMetric,
   type TokenReport,
   type TokenSums,
-} from '#domain/usage/token-report';
-import type { TokenCounts } from '#domain/usage/token-usage';
+} from './token-report';
+import type { TokenCounts } from './token-usage';
 
 const TypeLabels: Record<keyof TokenCounts, string> = {
   input: 'input',

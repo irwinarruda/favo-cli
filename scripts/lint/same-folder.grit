@@ -1,0 +1,17 @@
+language js(typescript, jsx)
+
+JsModuleSource() as $source where {
+  or {
+    and {
+      $filename <: r".*[/\\](?:apps|packages)[/\\][^/\\]+[/\\]src[/\\](.+)[/\\][^/\\]+"($from),
+      $source <: r"['\"](?:@|#[a-z]+)/(.+)/[^/]+['\"]"($to),
+      $folder = join(split($from, "\\"), "/"),
+      $folder <: $to
+    },
+    and {
+      $filename <: r".*[/\\](?:apps|packages)[/\\][^/\\]+[/\\]src[/\\][^/\\]+",
+      $source <: r"['\"](?:@|#[a-z]+)/[^/]+['\"]"
+    }
+  },
+  register_diagnostic(span=$source, message="Import a file of the same folder with ./.", severity="error")
+}

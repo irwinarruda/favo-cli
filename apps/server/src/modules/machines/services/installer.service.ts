@@ -18,9 +18,9 @@ import type { ReleaseAssets } from '@/modules/machines/gateways/release-assets';
 import type { RemoteBackends } from '@/modules/machines/gateways/remote-backends';
 import type { Ssh } from '@/modules/machines/gateways/ssh';
 import type { Tailscale } from '@/modules/machines/gateways/tailscale';
-import type { MachinesService } from '@/modules/machines/services/machines.service';
 import type { FileSystem } from '@/modules/system/gateways/file-system';
 import type { FavoPaths } from '@/shared/config/favo-paths';
+import type { MachinesService } from './machines.service';
 
 const FetchTimeoutMs = 300_000;
 

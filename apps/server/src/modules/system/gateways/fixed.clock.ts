@@ -1,4 +1,4 @@
-import { Clock } from '@/modules/system/gateways/clock';
+import { Clock } from './clock';
 
 export class FixedClock extends Clock {
   constructor(public instant = new Date('2026-10-31T12:00:00.000Z')) {

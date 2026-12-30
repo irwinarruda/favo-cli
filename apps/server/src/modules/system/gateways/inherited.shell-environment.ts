@@ -1,4 +1,4 @@
-import { ShellEnvironment } from '@/modules/system/gateways/shell-environment';
+import { ShellEnvironment } from './shell-environment';
 
 export class InheritedShellEnvironment extends ShellEnvironment {
   constructor(private readonly inheritedPath: string) {

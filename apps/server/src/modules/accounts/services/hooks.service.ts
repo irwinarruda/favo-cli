@@ -19,11 +19,11 @@ import {
 import { assertDomain, DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { EntryKind, isItemHealthy, SharedItemState } from '@favo/domain/sharing/shared-item';
 import type { AccountRepository } from '@/modules/accounts/repositories/account.repository';
-import type { SeatsService } from '@/modules/accounts/services/seats.service';
 import type { ProvidersService } from '@/modules/providers/services/providers.service';
 import OpencodePlugin from '@/modules/providers/utils/opencode-plugin.txt';
 import type { FileSystem } from '@/modules/system/gateways/file-system';
 import type { FavoPaths } from '@/shared/config/favo-paths';
+import type { SeatsService } from './seats.service';
 
 export class HooksService {
   constructor(

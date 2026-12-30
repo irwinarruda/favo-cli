@@ -7,6 +7,7 @@ const DefaultWidth = 56;
 
 export function Dialog({ title, width = DefaultWidth, children }: DialogProps) {
   const colors = useApp((state) => state.colors);
+
   return (
     <box position="absolute" left={0} top={0} width="100%" height="100%" alignItems="center" justifyContent="center">
       <box

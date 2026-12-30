@@ -1,8 +1,8 @@
 import { mainProcessIds } from '@favo/domain/desktop/desktop-app';
 import { assertDomain, DomainErrorCode } from '@favo/domain/shared/domain-error';
-import { DesktopApps, type InstalledDesktopApp } from '@/modules/desktop/gateways/desktop-apps';
 import { waitUntil } from '@/modules/desktop/utils/wait-until';
 import type { ProcessRunner } from '@/modules/system/gateways/process-runner';
+import { DesktopApps, type InstalledDesktopApp } from './desktop-apps';
 
 const QuitTimeoutMs = 10_000;
 export const CommandTimeoutMs = 10_000;

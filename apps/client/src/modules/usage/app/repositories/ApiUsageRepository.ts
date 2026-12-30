@@ -8,7 +8,7 @@ import { readUsageView } from '@favo/contracts/rpc/usage/read-usage-view';
 import { saveUsageView } from '@favo/contracts/rpc/usage/save-usage-view';
 import type { MachineTokenUsage } from '@favo/domain/usage/token-usage';
 import type { UsageView } from '@favo/domain/usage/usage-view';
-import type { IUsageRepository } from '@/modules/usage/app/repositories/IUsageRepository';
+import type { IUsageRepository } from './IUsageRepository';
 
 export class ApiUsageRepository implements IUsageRepository {
   constructor(private readonly client: RpcClient) {}

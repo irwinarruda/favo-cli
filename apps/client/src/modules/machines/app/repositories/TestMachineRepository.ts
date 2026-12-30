@@ -2,7 +2,7 @@ import { machineNameFromTarget, orderMachines } from '@favo/domain/machines/mach
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { ownValue } from '@favo/domain/shared/own-value';
 import { mockDb } from '@/__tests__/db';
-import type { IMachineRepository } from '@/modules/machines/app/repositories/IMachineRepository';
+import type { IMachineRepository } from './IMachineRepository';
 
 export class TestMachineRepository implements IMachineRepository {
   async discover() {

@@ -1,6 +1,6 @@
 import { type HerdrPane, type HerdrReport, herdrReportArguments } from '@favo/domain/terminal/herdr';
-import { Herdr, HerdrAnswer } from '@/modules/herdr/gateways/herdr';
 import type { ProcessRunner } from '@/modules/system/gateways/process-runner';
+import { Herdr, HerdrAnswer } from './herdr';
 
 const ReportTimeoutMs = 1_000;
 const NotAcceptedCode = 'resume_not_accepted';

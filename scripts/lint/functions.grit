@@ -1,0 +1,17 @@
+language js(typescript, jsx)
+
+or {
+  JsVariableDeclarator(variable_annotation=$type, initializer=JsInitializerClause(expression=$function)) as $declarator where {
+    $type <: TsTypeAnnotation(),
+    $function <: or {
+      JsArrowFunctionExpression(),
+      JsFunctionExpression()
+    },
+    ! $type <: r"(?s):\s*ServiceCreator<.*",
+    ! $function <: contains JsThisExpression(),
+    register_diagnostic(span=$declarator, message="A function with a name is a function declaration.", severity="error")
+  },
+  `$function?.($...)` as $call where {
+    register_diagnostic(span=$call, message="Check it with an if before you call it.", severity="error")
+  }
+}

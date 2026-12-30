@@ -1,5 +1,5 @@
 import type { TerminalPlan } from '@favo/domain/terminal/terminal-plan';
-import type { ITerminalGateway } from '@/shared/app/gateways/ITerminalGateway';
+import type { ITerminalGateway } from './ITerminalGateway';
 
 const ResetScrollRegion = '\x1b7\x1b[r\x1b8';
 const ResetTextModes = '\x1b[0m\x1b(B\x0f\x1b[4l\x1b[?7h';

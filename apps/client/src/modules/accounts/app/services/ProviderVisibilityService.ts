@@ -5,10 +5,16 @@ import type { Account } from '@/modules/comb/app/entities/Account';
 import type { Machine } from '@/modules/comb/app/entities/Machine';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
 import { container } from '@/shared/container';
-import type { ServiceCreator } from '@/shared/stores/app';
+import type { AppService, ServiceCreator } from '@/shared/stores/app';
 
 export type HiddenProviderRow = { index: number; account: Account; seat: Seat; isHidden: boolean };
 export type HiddenProviderGroup = { account: Account; rows: HiddenProviderRow[] };
+
+type HiddenProviderSaves = {
+  queues: Map<string, Promise<void>>;
+  confirmed: Map<string, ProviderId[]>;
+  generations: Map<string, number>;
+};
 
 export type ProviderVisibilityService = {
   isHiddenProvidersOpen: boolean;
@@ -27,46 +33,7 @@ export type ProviderVisibilityService = {
 };
 
 export const createProviderVisibilityService: ServiceCreator<ProviderVisibilityService> = (set, get) => {
-  const saveQueues = new Map<string, Promise<void>>();
-  const confirmed = new Map<string, ProviderId[]>();
-  const generations = new Map<string, number>();
-
-  function saveHiddenProviders(account: Account, next: ProviderId[]) {
-    const key = account.key;
-    if (!confirmed.has(key)) confirmed.set(key, account.hiddenProviders);
-    const generation = (generations.get(key) ?? 0) + 1;
-    generations.set(key, generation);
-    get().updateAccount(key, (current) => current.withHiddenProviders(next));
-    const previous = saveQueues.get(key) ?? Promise.resolve();
-    const run = previous
-      .then(async () => {
-        const fleetRepository = container.get('IFleetRepository');
-        const saved = await fleetRepository.setHiddenProviders(account, next);
-        confirmed.set(key, saved);
-        if (generations.get(key) === generation) {
-          get().updateAccount(key, (current) => current.withHiddenProviders(saved));
-          confirmed.delete(key);
-        }
-      })
-      .catch((error) => {
-        if (generations.get(key) === generation) {
-          const fallback = confirmed.get(key) ?? [];
-          get().updateAccount(key, (current) => current.withHiddenProviders(fallback));
-          confirmed.delete(key);
-        }
-        throw error;
-      });
-    const tracked = run
-      .then(
-        () => undefined,
-        () => undefined
-      )
-      .then(() => {
-        if (saveQueues.get(key) === tracked) saveQueues.delete(key);
-      });
-    saveQueues.set(key, tracked);
-    return run;
-  }
+  const saves: HiddenProviderSaves = { queues: new Map(), confirmed: new Map(), generations: new Map() };
 
   return {
     ...compute(get, (state) => {
@@ -101,7 +68,8 @@ export const createProviderVisibilityService: ServiceCreator<ProviderVisibilityS
       set({ isHiddenProvidersOpen: false, hiddenProvidersMachineId: undefined });
     },
     moveHiddenProvidersCursor(delta) {
-      const last = get().hiddenProviderRows.length - 1;
+      const { hiddenProviderRows } = get();
+      const last = hiddenProviderRows.length - 1;
       if (last < 0) return;
       set((state) => ({ hiddenProvidersCursor: Math.max(0, Math.min(last, state.hiddenProvidersCursor + delta)) }));
     },
@@ -117,7 +85,8 @@ export const createProviderVisibilityService: ServiceCreator<ProviderVisibilityS
         const row = hiddenProviderRows[cursor];
         if (!row) return;
         set({ hiddenProvidersCursor: cursor });
-        const account = get().accounts.find((candidate) => candidate.key === row.account.key);
+        const { accounts } = get();
+        const account = accounts.find((candidate) => candidate.key === row.account.key);
         if (!account) return;
         const wasHidden = account.isProviderHidden(row.seat.provider);
         const nextHidden = toggleHiddenProvider(account.hiddenProviders, row.seat.provider);
@@ -130,13 +99,14 @@ export const createProviderVisibilityService: ServiceCreator<ProviderVisibilityS
           nextRowKey = row.seat.key;
           selectRow(nextRowKey);
         }
-        await saveHiddenProviders(account, nextHidden);
+        await _saveHiddenProviders(get, saves, account, nextHidden);
         if (wasHidden) restoredSeat = row.seat;
       } catch (error) {
-        if (previousRowKey && get().selectedRowKey === nextRowKey) get().selectRow(previousRowKey);
+        _selectAgain(get, previousRowKey, nextRowKey);
         throw error;
       }
-      if (restoredSeat) await _refreshQuietly(get().refreshSeat, restoredSeat);
+      const { refreshSeat } = get();
+      if (restoredSeat) await _refreshQuietly(refreshSeat, restoredSeat);
     },
     async showAllProvidersOnModalMachine() {
       let previousRowKey: string | undefined;
@@ -156,12 +126,13 @@ export const createProviderVisibilityService: ServiceCreator<ProviderVisibilityS
             selectRow(nextRowKey);
           }
         }
-        await Promise.all(targets.map((account) => saveHiddenProviders(account, [])));
+        await Promise.all(targets.map((account) => _saveHiddenProviders(get, saves, account, [])));
       } catch (error) {
-        if (previousRowKey && get().selectedRowKey === nextRowKey) get().selectRow(previousRowKey);
+        _selectAgain(get, previousRowKey, nextRowKey);
         throw error;
       }
-      await Promise.all(restored.map((seat) => _refreshQuietly(get().refreshSeat, seat)));
+      const { refreshSeat } = get();
+      await Promise.all(restored.map((seat) => _refreshQuietly(refreshSeat, seat)));
     },
     async hideSelectedSeat() {
       let previousRowKey: string | undefined;
@@ -174,15 +145,63 @@ export const createProviderVisibilityService: ServiceCreator<ProviderVisibilityS
         nextRowKey = _nextRowAfterHiding(selectedAccount, selectedSeat);
         const nextHidden = toggleHiddenProvider(selectedAccount.hiddenProviders, selectedSeat.provider);
         selectRow(nextRowKey);
-        await saveHiddenProviders(selectedAccount, nextHidden);
+        await _saveHiddenProviders(get, saves, selectedAccount, nextHidden);
         showToast(`Hid ${selectedSeat.label} in ${selectedAccount.displayName}. Press f to bring it back.`);
       } catch (error) {
-        if (previousRowKey && get().selectedRowKey === nextRowKey) get().selectRow(previousRowKey);
+        _selectAgain(get, previousRowKey, nextRowKey);
         throw error;
       }
     },
   };
 };
+
+function _saveHiddenProviders(
+  get: () => AppService,
+  { queues, confirmed, generations }: HiddenProviderSaves,
+  account: Account,
+  next: ProviderId[]
+) {
+  const { updateAccount } = get();
+  const key = account.key;
+  if (!confirmed.has(key)) confirmed.set(key, account.hiddenProviders);
+  const generation = (generations.get(key) ?? 0) + 1;
+  generations.set(key, generation);
+  updateAccount(key, (current) => current.withHiddenProviders(next));
+  const previous = queues.get(key) ?? Promise.resolve();
+  const run = previous
+    .then(async () => {
+      const fleetRepository = container.get('IFleetRepository');
+      const saved = await fleetRepository.setHiddenProviders(account, next);
+      confirmed.set(key, saved);
+      if (generations.get(key) === generation) {
+        updateAccount(key, (current) => current.withHiddenProviders(saved));
+        confirmed.delete(key);
+      }
+    })
+    .catch((error) => {
+      if (generations.get(key) === generation) {
+        const fallback = confirmed.get(key) ?? [];
+        updateAccount(key, (current) => current.withHiddenProviders(fallback));
+        confirmed.delete(key);
+      }
+      throw error;
+    });
+  const tracked = run
+    .then(
+      () => undefined,
+      () => undefined
+    )
+    .then(() => {
+      if (queues.get(key) === tracked) queues.delete(key);
+    });
+  queues.set(key, tracked);
+  return run;
+}
+
+function _selectAgain(get: () => AppService, previousRowKey: string | undefined, nextRowKey: string | undefined) {
+  const { selectedRowKey, selectRow } = get();
+  if (previousRowKey && selectedRowKey === nextRowKey) selectRow(previousRowKey);
+}
 
 async function _refreshQuietly(refreshSeat: (seat: Seat) => Promise<void>, seat: Seat) {
   try {

@@ -1,8 +1,0 @@
-language js(typescript)
-
-or {
-  `Date.now()`,
-  `new Date()`
-} as $clock where {
-  register_diagnostic(span=$clock, message="packages/domain has no clock of its own. Take the time as an argument.", severity="error")
-}

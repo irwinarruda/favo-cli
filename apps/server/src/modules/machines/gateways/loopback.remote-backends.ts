@@ -1,7 +1,7 @@
 import type { RpcRequest, RpcResponse, RpcTransport } from '@favo/contracts/rpc/envelope';
 import type { Machine } from '@favo/domain/machines/machine';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
-import { RemoteBackends } from '@/modules/machines/gateways/remote-backends';
+import { RemoteBackends } from './remote-backends';
 
 export class LoopbackRemoteBackends extends RemoteBackends {
   private readonly backends = new Map<string, RpcTransport>();

@@ -1,6 +1,6 @@
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { PriceSourceUrl } from '@favo/domain/usage/token-prices';
-import { PriceSource } from '@/modules/usage/gateways/price-source';
+import { PriceSource } from './price-source';
 
 const FetchTimeoutMs = 20_000;
 

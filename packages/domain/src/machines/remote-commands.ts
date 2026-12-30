@@ -1,4 +1,4 @@
-import { assetNameFor, RemoteSystem, WindowsAsset } from '#domain/machines/machine';
+import { assetNameFor, RemoteSystem, WindowsAsset } from './machine';
 
 const PosixBin = '.favo/bin';
 const WindowsBin = '.favo\\bin';

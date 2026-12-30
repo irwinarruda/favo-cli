@@ -1,0 +1,15 @@
+language js(typescript)
+
+or {
+  or {
+    `Date.now()`,
+    `new Date()`
+  } as $clock where {
+    register_diagnostic(span=$clock, message="No clock of its own here. Take the time as an argument, or a Clock in a server service.", severity="error")
+  },
+  JsThrowStatement(argument=$error) where {
+    $error <: r"(?s)new (?:[A-Z][A-Za-z]*)?Error\b.*",
+    ! $error <: r"(?s)new DomainError\(.*",
+    register_diagnostic(span=$error, message="Fail with a DomainError, whose code a front end can read.", severity="error")
+  }
+}

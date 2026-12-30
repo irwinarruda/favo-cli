@@ -3,7 +3,7 @@ import { ratesFor } from '@favo/domain/usage/token-prices';
 import type { MachineTokenUsage } from '@favo/domain/usage/token-usage';
 import type { UsageView } from '@favo/domain/usage/usage-view';
 import { mockDb } from '@/__tests__/db';
-import type { IUsageRepository } from '@/modules/usage/app/repositories/IUsageRepository';
+import type { IUsageRepository } from './IUsageRepository';
 
 const NeverRead: MachineTokenUsage = { rows: [], skippedRecords: 0 };
 

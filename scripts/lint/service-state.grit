@@ -1,0 +1,17 @@
+language js(typescript)
+
+or {
+  `get().$field` as $read where {
+    register_diagnostic(span=$read, message="Take it out first, as in const { machines } = get(). Read again the same way after an await.", severity="error")
+  },
+  `container.get($port).$member` as $call where {
+    register_diagnostic(span=$call, message="Name the port first, as in const fleetRepository = container.get('IFleetRepository').", severity="error")
+  },
+  `set({ $fields })` as $call where {
+    $fields <: contains bubble JsPropertyObjectMember(name=$name, value=`true`) where {
+      $name <: r"is(?:[A-Z][a-z]+ing(?:[A-Z].*)?|.*(?:Loading|Busy))"
+    },
+    ! $call <: within JsTryFinallyStatement(),
+    register_diagnostic(span=$call, message="Set it inside a try whose finally clears it, or a failure leaves it on.", severity="error")
+  }
+}

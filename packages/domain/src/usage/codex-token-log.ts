@@ -1,5 +1,5 @@
 import { parseJson } from '#domain/shared/parse-json';
-import { addToTokenReading, MaximumTokenCount, type TokenReading, timeOf } from '#domain/usage/token-usage';
+import { addToTokenReading, MaximumTokenCount, type TokenReading, timeOf } from './token-usage';
 
 const ForkCopyMaximumGapMs = 1_000;
 

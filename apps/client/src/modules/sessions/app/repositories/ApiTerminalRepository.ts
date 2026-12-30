@@ -4,7 +4,7 @@ import { planTerminal } from '@favo/contracts/rpc/terminal/plan-terminal';
 import type { TerminalAction } from '@favo/domain/terminal/terminal-plan';
 import type { Machine } from '@/modules/comb/app/entities/Machine';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
-import type { ITerminalRepository } from '@/modules/sessions/app/repositories/ITerminalRepository';
+import type { ITerminalRepository } from './ITerminalRepository';
 
 export class ApiTerminalRepository implements ITerminalRepository {
   constructor(private readonly client: RpcClient) {}

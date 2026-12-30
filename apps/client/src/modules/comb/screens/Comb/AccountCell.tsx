@@ -1,8 +1,8 @@
 import { memo } from 'react';
 import type { Account } from '@/modules/comb/app/entities/Account';
-import { SeatRow } from '@/modules/comb/screens/Comb/SeatRow';
 import { useApp } from '@/shared/stores/app';
 import { Hex } from '@/shared/theme/glyphs';
+import { SeatRow } from './SeatRow';
 
 const CellWidth = 38;
 

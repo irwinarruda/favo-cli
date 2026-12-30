@@ -1,0 +1,27 @@
+language js(typescript, jsx)
+
+or {
+  JsVariableDeclarator(id=$name, initializer=JsInitializerClause(expression=$value)) as $constant where {
+    $value <: or {
+      JsStringLiteralExpression(),
+      JsNumberLiteralExpression(),
+      JsRegexLiteralExpression(),
+      JsObjectExpression(),
+      TsAsExpression()
+    },
+    $name <: r"[a-z].*",
+    $constant <: within JsVariableDeclaration() as $declaration where { $declaration <: r"(?s)const .*" },
+    ! $constant <: within or {
+      JsFunctionBody(),
+      JsArrowFunctionExpression(),
+      JsBlockStatement()
+    },
+    register_diagnostic(span=$name, message="A constant of the module is in PascalCase.", severity="error")
+  },
+  `$members as const` where {
+    $members <: contains bubble JsPropertyObjectMember(name=$name) where {
+      $name <: r"[A-Z].*",
+      register_diagnostic(span=$name, message="A member of a closed set is in camelCase.", severity="error")
+    }
+  }
+}

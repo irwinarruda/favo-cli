@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ProviderId } from '#domain/providers/provider';
 import { ownValue } from '#domain/shared/own-value';
-import type { TokenCounts } from '#domain/usage/token-usage';
+import type { TokenCounts } from './token-usage';
 
 export const PriceSourceName = 'litellm';
 export const PriceSourceUrl =

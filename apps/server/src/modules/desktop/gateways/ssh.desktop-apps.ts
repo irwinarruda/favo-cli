@@ -1,6 +1,6 @@
 import type { DesktopAppSpec } from '@favo/domain/desktop/desktop-app';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
-import { DesktopApps, type InstalledDesktopApp } from '@/modules/desktop/gateways/desktop-apps';
+import { DesktopApps, type InstalledDesktopApp } from './desktop-apps';
 
 export class SshDesktopApps extends DesktopApps {
   readonly canOpen = false;

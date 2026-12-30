@@ -6,8 +6,8 @@ import { createZstdDecompress } from 'node:zlib';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import type { TokenLogFolder } from '@favo/domain/usage/token-log-files';
 import type { TokenTable } from '@favo/domain/usage/token-usage';
-import { TokenLogs } from '@/modules/usage/gateways/token-logs';
 import { ZstdFrameHeaderBytes, zstdContentSizeOf } from '@/modules/usage/utils/zstd-frame';
+import { TokenLogs } from './token-logs';
 
 const CompressedSuffix = '.zst';
 const DatabaseSuffix = '.db';

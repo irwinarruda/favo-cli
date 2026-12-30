@@ -1,7 +1,7 @@
 import { mergeEnvironment } from '@favo/domain/shared/environment';
 import { spawnCommandOf } from '@favo/domain/terminal/terminal-plan';
-import { type PipedProcess, type ProcessRequest, ProcessRunner } from '@/modules/system/gateways/process-runner';
 import { MaximumLineBytes, readLines, readTail } from '@/shared/rpc/read-lines';
+import { type PipedProcess, type ProcessRequest, ProcessRunner } from './process-runner';
 
 const MissingCommandCode = 127;
 const FailedConnectionCode = 1;

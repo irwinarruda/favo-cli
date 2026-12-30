@@ -1,7 +1,7 @@
 import { ownValue } from '@favo/domain/shared/own-value';
 import { mockDb } from '@/__tests__/db';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
-import type { IThreadRepository } from '@/modules/threads/app/repositories/IThreadRepository';
+import type { IThreadRepository } from './IThreadRepository';
 
 export class TestThreadRepository implements IThreadRepository {
   async getThreads(seat: Seat) {

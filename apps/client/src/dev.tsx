@@ -1,9 +1,9 @@
 import { createCliRenderer } from '@opentui/core';
 import { createRoot } from '@opentui/react';
 import { stageScene } from '@/__tests__/scenes';
-import { App } from '@/App';
 import { bootstrapDevContainer } from '@/shared/container/dev';
 import { useApp } from '@/shared/stores/app';
+import { App } from './App';
 
 const FirstFrameMs = 800;
 const KeySettleMs = 60;

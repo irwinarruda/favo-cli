@@ -5,7 +5,7 @@ import {
   parseDirectoryInput,
 } from '@favo/domain/directories/directory-input';
 import { mockDb } from '@/__tests__/db';
-import type { IDirectoryRepository } from '@/modules/directories/app/repositories/IDirectoryRepository';
+import type { IDirectoryRepository } from './IDirectoryRepository';
 
 export class TestDirectoryRepository implements IDirectoryRepository {
   async listDirectories(machineId: string, input: string) {

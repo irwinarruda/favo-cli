@@ -7,7 +7,7 @@ import type { Seat } from '@/modules/comb/app/entities/Seat';
 import { MachinePresence } from '@/modules/comb/app/enums/MachinePresence';
 import type { IFleetRepository } from '@/modules/comb/app/repositories/IFleetRepository';
 import { container } from '@/shared/container';
-import type { ServiceCreator } from '@/shared/stores/app';
+import type { AppService, ServiceCreator, SetOwn } from '@/shared/stores/app';
 
 export type CombRow = { key: string; machineId: string; seat?: Seat; account?: Account };
 export type FleetSummary = { machines: number; accounts: number; signedIn: number };
@@ -54,17 +54,14 @@ export const createFleetService: ServiceCreator<FleetService> = (set, get) => ({
       set((state) => ({
         machines: state.machineMove ? orderMachines(machines, _idsOf(state.machines)) : machines,
       }));
-      void get()
-        .loadUsageView()
-        .catch(() => undefined);
+      const { loadUsageView, refreshMachine, preloadLimits, preloadTokens, preloadProviderClis } = get();
+      void loadUsageView().catch(() => undefined);
       await Promise.all(
         machines.map(async (machine) => {
-          await get().refreshMachine(machine.id);
-          void get().preloadLimits(machine.id);
-          void get()
-            .preloadTokens(machine.id)
-            .catch(() => undefined);
-          void get().preloadProviderClis(machine.id);
+          await refreshMachine(machine.id);
+          void preloadLimits(machine.id);
+          void preloadTokens(machine.id).catch(() => undefined);
+          void preloadProviderClis(machine.id);
         })
       );
     } finally {
@@ -84,28 +81,7 @@ export const createFleetService: ServiceCreator<FleetService> = (set, get) => ({
     const status = await fleetRepository.getMachineStatus(machine);
     const refreshed = machine.withStatus(status);
     set((state) => ({ machines: state.machines.map((item) => (item.id === machineId ? refreshed : item)) }));
-    async function loadSeats() {
-      if (!refreshed.isOnline) {
-        set((state) => ({ accounts: _mergeAccounts(state.machines, state.accounts, machineId, []) }));
-        return;
-      }
-      const [loaded, hidden] = await Promise.all([
-        fleetRepository.getAccounts(refreshed),
-        _hiddenProvidersOn(fleetRepository, machineId),
-      ]);
-      const accounts = _withHiddenProviders(loaded, hidden.entries);
-      set((state) => ({
-        accounts: _mergeAccounts(state.machines, state.accounts, machineId, accounts),
-        machinesWithoutHiddenProviders: _withoutSupport(
-          state.machinesWithoutHiddenProviders,
-          machineId,
-          hidden.isSupported
-        ),
-      }));
-      const seats = accounts.flatMap((account) => account.visibleSeats);
-      await Promise.all(seats.map((seat) => get().refreshSeat(seat)));
-    }
-    await Promise.all([loadSeats(), refreshed.isOnline ? loadDesktopApps(machineId) : undefined]);
+    await Promise.all([_loadSeats(set, get, refreshed), refreshed.isOnline ? loadDesktopApps(machineId) : undefined]);
   },
   async refreshSeat(seat) {
     const { updateSeat, loadAppLogin } = get();
@@ -134,6 +110,31 @@ export const createFleetService: ServiceCreator<FleetService> = (set, get) => ({
     });
   },
 });
+
+async function _loadSeats(set: SetOwn<FleetService>, get: () => AppService, machine: Machine) {
+  const machineId = machine.id;
+  if (!machine.isOnline) {
+    set((state) => ({ accounts: _mergeAccounts(state.machines, state.accounts, machineId, []) }));
+    return;
+  }
+  const fleetRepository = container.get('IFleetRepository');
+  const [loaded, hidden] = await Promise.all([
+    fleetRepository.getAccounts(machine),
+    _hiddenProvidersOn(fleetRepository, machineId),
+  ]);
+  const accounts = _withHiddenProviders(loaded, hidden.entries);
+  set((state) => ({
+    accounts: _mergeAccounts(state.machines, state.accounts, machineId, accounts),
+    machinesWithoutHiddenProviders: _withoutSupport(
+      state.machinesWithoutHiddenProviders,
+      machineId,
+      hidden.isSupported
+    ),
+  }));
+  const { refreshSeat } = get();
+  const seats = accounts.flatMap((account) => account.visibleSeats);
+  await Promise.all(seats.map((seat) => refreshSeat(seat)));
+}
 
 function _idsOf(machines: Machine[]) {
   return machines.map((machine) => machine.id);

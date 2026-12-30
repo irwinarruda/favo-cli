@@ -1,4 +1,4 @@
-import { DesktopApps } from '@/modules/desktop/gateways/desktop-apps';
+import { DesktopApps } from './desktop-apps';
 
 export class HeadlessDesktopApps extends DesktopApps {
   readonly canOpen = false;

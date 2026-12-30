@@ -1,5 +1,5 @@
-import { Tailscale, type TailscalePeer } from '@/modules/machines/gateways/tailscale';
 import type { ProcessRunner } from '@/modules/system/gateways/process-runner';
+import { Tailscale, type TailscalePeer } from './tailscale';
 
 const TailscaleCommands = [
   'tailscale',

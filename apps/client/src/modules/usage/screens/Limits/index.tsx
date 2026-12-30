@@ -1,8 +1,8 @@
 import { NothingSelectedMessage } from '@favo/domain/usage/token-view';
 import type { UsagePageProps } from '@/modules/usage/components/UsagePageProps';
-import { PoolSection } from '@/modules/usage/screens/Limits/PoolSection';
 import { Spinner } from '@/shared/components/Spinner';
 import { useApp } from '@/shared/stores/app';
+import { PoolSection } from './PoolSection';
 
 export function Limits({ scrollRef, width }: UsagePageProps) {
   const colors = useApp((state) => state.colors);

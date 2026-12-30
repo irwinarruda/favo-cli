@@ -4,7 +4,7 @@ import {
   type StartProviderUpdatesParams,
   startProviderUpdates,
 } from '@favo/contracts/rpc/updates/start-provider-updates';
-import type { IProviderCliRepository } from '@/modules/updates/app/repositories/IProviderCliRepository';
+import type { IProviderCliRepository } from './IProviderCliRepository';
 
 export class ApiProviderCliRepository implements IProviderCliRepository {
   constructor(private readonly client: RpcClient) {}
