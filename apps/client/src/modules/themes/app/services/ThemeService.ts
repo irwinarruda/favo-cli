@@ -45,8 +45,10 @@ export const createThemeService: ServiceCreator<ThemeService> = (set, get) => ({
     if (problem) showToast(`${problem.file}: ${problem.message}`, ToastKind.error);
   },
   async openThemePicker() {
-    await get().loadThemes();
-    set({ isThemePickerOpen: true, previewThemeId: get().activeThemeId });
+    const { loadThemes } = get();
+    await loadThemes();
+    const { activeThemeId } = get();
+    set({ isThemePickerOpen: true, previewThemeId: activeThemeId });
   },
   closeThemePicker() {
     set({ isThemePickerOpen: false, previewThemeId: undefined });
@@ -66,7 +68,8 @@ export const createThemeService: ServiceCreator<ThemeService> = (set, get) => ({
     const themeRepository = container.get('IThemeRepository');
     await themeRepository.selectTheme(previewThemeId);
     set({ activeThemeId: previewThemeId, previewThemeId: undefined, isThemePickerOpen: false });
-    showToast(`${get().theme.name} it is.`);
+    const { theme } = get();
+    showToast(`${theme.name} it is.`);
   },
 });
 

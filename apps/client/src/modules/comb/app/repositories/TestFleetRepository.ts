@@ -6,7 +6,7 @@ import { mockDb } from '@/__tests__/db';
 import { Account } from '@/modules/comb/app/entities/Account';
 import { Machine } from '@/modules/comb/app/entities/Machine';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
-import type { IFleetRepository } from '@/modules/comb/app/repositories/IFleetRepository';
+import type { IFleetRepository } from './IFleetRepository';
 
 export class TestFleetRepository implements IFleetRepository {
   async getMachines() {

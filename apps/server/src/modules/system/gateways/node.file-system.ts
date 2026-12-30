@@ -17,8 +17,8 @@ import {
 import { basename, dirname } from 'node:path';
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { EntryKind } from '@favo/domain/sharing/shared-item';
-import { FileSystem } from '@/modules/system/gateways/file-system';
 import { renameOver } from '@/modules/system/utils/rename-over';
+import { FileSystem } from './file-system';
 
 const WindowsPlatform = 'win32';
 const PrivateDirectoryMode = 0o700;

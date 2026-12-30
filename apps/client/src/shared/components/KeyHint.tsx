@@ -4,6 +4,7 @@ type KeyHintProps = { keys: string; label: string; onPress?: () => void };
 
 export function KeyHint({ keys, label, onPress }: KeyHintProps) {
   const colors = useApp((state) => state.colors);
+
   return (
     <box flexDirection="row" flexShrink={0} marginRight={2} onMouseDown={onPress}>
       <text>

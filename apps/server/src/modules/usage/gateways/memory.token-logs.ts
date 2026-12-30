@@ -1,6 +1,6 @@
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import type { TokenTable } from '@favo/domain/usage/token-usage';
-import { TokenLogs } from '@/modules/usage/gateways/token-logs';
+import { TokenLogs } from './token-logs';
 
 const DeepestLink = 8;
 

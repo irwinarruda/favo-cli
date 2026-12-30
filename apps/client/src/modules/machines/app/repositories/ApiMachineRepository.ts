@@ -4,7 +4,7 @@ import { discoverMachines } from '@favo/contracts/rpc/machines/discover-machines
 import { installMachine } from '@favo/contracts/rpc/machines/install-machine';
 import { removeMachine } from '@favo/contracts/rpc/machines/remove-machine';
 import { reorderMachines } from '@favo/contracts/rpc/machines/reorder-machines';
-import type { IMachineRepository } from '@/modules/machines/app/repositories/IMachineRepository';
+import type { IMachineRepository } from './IMachineRepository';
 
 export class ApiMachineRepository implements IMachineRepository {
   constructor(private readonly client: RpcClient) {}

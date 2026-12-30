@@ -1,6 +1,6 @@
 import type { AccountView } from '@favo/contracts/rpc/views';
 import type { ProviderId } from '@favo/domain/providers/provider';
-import { Seat } from '@/modules/comb/app/entities/Seat';
+import { Seat } from './Seat';
 
 export class Account {
   constructor(

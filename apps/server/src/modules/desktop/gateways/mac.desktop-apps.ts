@@ -1,10 +1,10 @@
 import type { DesktopAppSpec, DesktopLaunch } from '@favo/domain/desktop/desktop-app';
 import { assertDomain, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { EntryKind } from '@favo/domain/sharing/shared-item';
-import type { InstalledDesktopApp } from '@/modules/desktop/gateways/desktop-apps';
-import { CommandTimeoutMs, UnixDesktopApps } from '@/modules/desktop/gateways/unix.desktop-apps';
 import type { FileSystem } from '@/modules/system/gateways/file-system';
 import type { ProcessRunner } from '@/modules/system/gateways/process-runner';
+import type { InstalledDesktopApp } from './desktop-apps';
+import { CommandTimeoutMs, UnixDesktopApps } from './unix.desktop-apps';
 
 export class MacDesktopApps extends UnixDesktopApps {
   constructor(

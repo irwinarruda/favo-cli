@@ -1,5 +1,5 @@
-import { Ssh } from '@/modules/machines/gateways/ssh';
 import type { ProcessRunner } from '@/modules/system/gateways/process-runner';
+import { Ssh } from './ssh';
 
 const ExecTimeoutMs = 20_000;
 const StopSharingTimeoutMs = 2_000;

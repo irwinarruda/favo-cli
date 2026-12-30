@@ -123,12 +123,14 @@ export const createTokensService: ServiceCreator<TokensService> = (set, get) => 
     const machine = machines.find((candidate) => candidate.id === machineId);
     if (!machine?.canRead) return;
     await showStoredTokens(machine);
-    if (_isDue(machine, get().machineTokens, TokenUsageFreshForMs)) await readMachineTokens(machine);
+    const { machineTokens } = get();
+    if (_isDue(machine, machineTokens, TokenUsageFreshForMs)) await readMachineTokens(machine);
   },
   async openTokens() {
     const { machines, showStoredTokens, readMachineTokens, loadTokenPrices } = get();
     await Promise.all(machines.map(showStoredTokens));
-    const due = machines.filter((machine) => _isDue(machine, get().machineTokens, TokensFreshForMs));
+    const { machineTokens } = get();
+    const due = machines.filter((machine) => _isDue(machine, machineTokens, TokensFreshForMs));
     await Promise.all([loadTokenPrices(false), ...due.map(readMachineTokens)]);
   },
   async refreshTokens() {
@@ -139,24 +141,25 @@ export const createTokensService: ServiceCreator<TokensService> = (set, get) => 
   },
   async showStoredTokens(machine) {
     const machineId = machine.id;
-    const held = ownValue(get().machineTokens, machineId);
+    const { machineTokens } = get();
+    const held = ownValue(machineTokens, machineId);
     if (held?.usage || held?.isReading) return;
     const tokens = await _storedTokensOf(machine);
-    const isStillEmpty = !ownValue(get().machineTokens, machineId)?.usage;
+    const { machineTokens: currentTokens } = get();
+    const isStillEmpty = !ownValue(currentTokens, machineId)?.usage;
     if (isStillEmpty) set((state) => ({ machineTokens: { ...state.machineTokens, [machineId]: tokens } }));
   },
   async readMachineTokens(machine) {
     const machineId = machine.id;
     const usageRepository = container.get('IUsageRepository');
-    const held = ownValue(get().machineTokens, machineId)?.usage;
-    function finish(tokens: Omit<MachineTokens, 'isReading'>) {
-      const next = { ...tokens, isReading: false };
-      set((state) => ({ usageNow: Date.now(), machineTokens: { ...state.machineTokens, [machineId]: next } }));
-    }
+    const { machineTokens, tickUsage } = get();
+    const held = ownValue(machineTokens, machineId)?.usage;
     const reading = { usage: held, isReading: true, isOutdated: false };
     set((state) => ({ machineTokens: { ...state.machineTokens, [machineId]: reading } }));
     const counted = await _countedTokensOf(machineId, held);
-    finish(counted);
+    const tokens = { ...counted, isReading: false };
+    tickUsage();
+    set((state) => ({ machineTokens: { ...state.machineTokens, [machineId]: tokens } }));
     if (counted.problem !== undefined || !counted.usage) return;
     if (!machine.isLocal) await usageRepository.keepTokens(machineId, counted.usage);
     const { isUsageOpen, usagePage, loadTokenPrices } = get();
@@ -164,7 +167,8 @@ export const createTokensService: ServiceCreator<TokensService> = (set, get) => 
   },
   async loadTokenPrices(isFresh) {
     const usageRepository = container.get('IUsageRepository');
-    const rows = Object.values(get().machineTokens).flatMap(({ usage }) => usage?.rows ?? []);
+    const { machineTokens } = get();
+    const rows = Object.values(machineTokens).flatMap(({ usage }) => usage?.rows ?? []);
     const models = priceLookupModelsOf(rows);
     if (models.length === 0) return;
     const tokenPrices = await usageRepository.readPrices(models, isFresh);
@@ -172,7 +176,8 @@ export const createTokensService: ServiceCreator<TokensService> = (set, get) => 
     if (tokenPrices.isDue) set({ tokenPrices: await usageRepository.readPrices(models, true) });
   },
   toggleTokenBreakdown() {
-    const isByModel = get().tokenBreakdown === TokenBreakdown.models;
+    const { tokenBreakdown } = get();
+    const isByModel = tokenBreakdown === TokenBreakdown.models;
     set({ tokenBreakdown: isByModel ? TokenBreakdown.days : TokenBreakdown.models });
   },
 });

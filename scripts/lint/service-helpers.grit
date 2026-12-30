@@ -1,0 +1,31 @@
+language js(typescript)
+
+or {
+  or {
+    JsFunctionDeclaration() as $helper,
+    JsVariableDeclarator(initializer=JsInitializerClause(expression=or {
+      JsArrowFunctionExpression(),
+      JsFunctionExpression()
+    })) as $helper
+  } where {
+    $helper <: within or {
+      JsFunctionBody(),
+      JsArrowFunctionExpression()
+    },
+    register_diagnostic(span=$helper, message="Put a helper below the service, as in _install(get, machine). Pass it what it needs, state of the creator too.", severity="error")
+  },
+  JsFunctionDeclaration(id=$name) as $helper where {
+    ! $helper <: within or {
+      JsFunctionBody(),
+      JsArrowFunctionExpression(),
+      JsExport()
+    },
+    ! $name <: r"_.*",
+    register_diagnostic(span=$name, message="A private helper of a service starts with _, as in _install.", severity="error")
+  },
+  JsVariableDeclarator(id=$name, variable_annotation=$type) where {
+    $type <: r"(?s):\s*ServiceCreator<.*",
+    $program <: r"(?s)(?:.*\n)?(?:export )?(?:async )?function .*: ServiceCreator<.*",
+    register_diagnostic(span=$name, message="The service comes first and its helpers below it.", severity="error")
+  }
+}

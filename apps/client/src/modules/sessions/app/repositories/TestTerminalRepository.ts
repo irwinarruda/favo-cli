@@ -2,7 +2,7 @@ import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { remoteShellPlan, type TerminalAction } from '@favo/domain/terminal/terminal-plan';
 import type { Machine } from '@/modules/comb/app/entities/Machine';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
-import type { ITerminalRepository } from '@/modules/sessions/app/repositories/ITerminalRepository';
+import type { ITerminalRepository } from './ITerminalRepository';
 
 export class TestTerminalRepository implements ITerminalRepository {
   async plan(seat: Seat, action: TerminalAction, directory?: string, thread?: string) {

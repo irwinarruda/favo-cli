@@ -7,12 +7,16 @@ import { compute } from '@/libs/zustand';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
 import { ToastKind } from '@/shared/app/services/ToastService';
 import { container } from '@/shared/container';
-import type { AppService, ServiceCreator } from '@/shared/stores/app';
+import type { AppService, ServiceCreator, SetOwn } from '@/shared/stores/app';
 
 const AppLoginPollMs = 3_000;
 const AppLoginPolls = 60;
 
 export type AppLoginWatch = { seatKey: string };
+
+type TerminalRequests = { latest: number };
+
+type SeatRun = { action: TerminalAction; directory?: string; thread?: string };
 
 export type SessionService = {
   desktopApps: Record<string, DesktopAppView[]>;
@@ -36,32 +40,7 @@ export type SessionService = {
 };
 
 export const createSessionService: ServiceCreator<SessionService> = (set, get) => {
-  let latestTerminalRequest = 0;
-
-  async function runInTerminal(planOf: () => Promise<TerminalPlan>) {
-    if (get().isTerminalBusy) return undefined;
-    const request = ++latestTerminalRequest;
-    const plan = await planOf();
-    if (get().isTerminalBusy || request !== latestTerminalRequest) return undefined;
-    try {
-      set({ isTerminalBusy: true });
-      const terminalGateway = container.get('ITerminalGateway');
-      return await terminalGateway.run(plan);
-    } finally {
-      set({ isTerminalBusy: false });
-    }
-  }
-
-  async function runSeat(
-    seat: Seat,
-    { action, directory, thread }: { action: TerminalAction; directory?: string; thread?: string }
-  ) {
-    const terminalRepository = container.get('ITerminalRepository');
-    const code = await runInTerminal(() => terminalRepository.plan(seat, action, directory, thread));
-    if (code === undefined) return false;
-    await get().refreshSeat(seat);
-    return true;
-  }
+  const requests: TerminalRequests = { latest: 0 };
 
   return {
     ...compute(get, ({ desktopApps, selectedSeat, selectedMachine }) => {
@@ -73,7 +52,8 @@ export const createSessionService: ServiceCreator<SessionService> = (set, get) =
     appLoginWatch: undefined,
     isTerminalBusy: false,
     async loadDesktopApps(machineId) {
-      const previousApps = ownValue(get().desktopApps, machineId) ?? [];
+      const { desktopApps: heldApps } = get();
+      const previousApps = ownValue(heldApps, machineId) ?? [];
       const desktopApps = await _appsOn(machineId);
       set((state) => ({ desktopApps: { ...state.desktopApps, [machineId]: desktopApps } }));
       if (_ownLoginProviders(desktopApps).join() === _ownLoginProviders(previousApps).join()) return;
@@ -91,17 +71,20 @@ export const createSessionService: ServiceCreator<SessionService> = (set, get) =
       }
       const desktopRepository = container.get('IDesktopRepository');
       const appLogin = await desktopRepository.getLogin(seat);
-      const hasOwnLogin = _hasOwnLogin(get().desktopApps, seat);
+      const { desktopApps: currentApps } = get();
+      const hasOwnLogin = _hasOwnLogin(currentApps, seat);
       updateSeat(seat.key, (current) => current.withAppLogin(hasOwnLogin ? appLogin : undefined));
     },
     async watchAppLogin(seat) {
+      const { loadAppLogin } = get();
       const watch = { seatKey: seat.key };
       set({ appLoginWatch: watch });
       for (let poll = 0; poll < AppLoginPolls && _isWaiting(get(), watch); poll++) {
         await _wait(AppLoginPollMs);
-        if (!_isWaiting(get(), watch) || !(await _isRead(get().loadAppLogin, seat))) break;
+        if (!_isWaiting(get(), watch) || !(await _isRead(loadAppLogin, seat))) break;
       }
-      if (get().appLoginWatch === watch) set({ appLoginWatch: undefined });
+      const { appLoginWatch } = get();
+      if (appLoginWatch === watch) set({ appLoginWatch: undefined });
     },
     async openDesktopApp(seat, canClose = false) {
       const { accounts, isDesktopAppBusy, refreshSeat, watchAppLogin, showToast } = get();
@@ -130,28 +113,28 @@ export const createSessionService: ServiceCreator<SessionService> = (set, get) =
       const { selectedSeat, launchDirectories, loadSelectedThreads } = get();
       if (!selectedSeat) return;
       const directory = ownValue(launchDirectories, selectedSeat.machineId);
-      const hasRun = await runSeat(selectedSeat, { action: TerminalAction.launch, directory });
+      const hasRun = await _runSeat(set, get, requests, selectedSeat, { action: TerminalAction.launch, directory });
       if (hasRun) await loadSelectedThreads();
     },
     async resumeSeatThread(seat, thread) {
       const { loadSelectedThreads } = get();
       const { directory, id } = thread;
-      const hasRun = await runSeat(seat, { action: TerminalAction.resume, directory, thread: id });
+      const hasRun = await _runSeat(set, get, requests, seat, { action: TerminalAction.resume, directory, thread: id });
       if (hasRun) await loadSelectedThreads();
     },
     async signInSelectedSeat() {
       const { selectedSeat } = get();
-      if (selectedSeat) await runSeat(selectedSeat, { action: TerminalAction.login });
+      if (selectedSeat) await _runSeat(set, get, requests, selectedSeat, { action: TerminalAction.login });
     },
     async signOutSelectedSeat() {
       const { selectedSeat } = get();
-      if (selectedSeat) await runSeat(selectedSeat, { action: TerminalAction.logout });
+      if (selectedSeat) await _runSeat(set, get, requests, selectedSeat, { action: TerminalAction.logout });
     },
     async openSelectedMachineShell() {
       const { selectedMachine: machine, refreshMachine, loadSelectedThreads, inspectSelectedSeat, showToast } = get();
       if (!machine) return;
       const terminalRepository = container.get('ITerminalRepository');
-      const code = await runInTerminal(() => terminalRepository.planShell(machine));
+      const code = await _runInTerminal(set, get, requests, () => terminalRepository.planShell(machine));
       if (code === undefined) return;
       if (!machine.isLocal && code === SshFailureCode) {
         showToast(`${machine.name}: ssh ended with code 255, usually a failed or dropped connection.`, ToastKind.error);
@@ -180,6 +163,42 @@ export const createSessionService: ServiceCreator<SessionService> = (set, get) =
     },
   };
 };
+
+async function _runInTerminal(
+  set: SetOwn<SessionService>,
+  get: () => AppService,
+  requests: TerminalRequests,
+  planOf: () => Promise<TerminalPlan>
+) {
+  const { isTerminalBusy } = get();
+  if (isTerminalBusy) return undefined;
+  const request = ++requests.latest;
+  const plan = await planOf();
+  const { isTerminalBusy: isBusyByNow } = get();
+  if (isBusyByNow || request !== requests.latest) return undefined;
+  try {
+    set({ isTerminalBusy: true });
+    const terminalGateway = container.get('ITerminalGateway');
+    return await terminalGateway.run(plan);
+  } finally {
+    set({ isTerminalBusy: false });
+  }
+}
+
+async function _runSeat(
+  set: SetOwn<SessionService>,
+  get: () => AppService,
+  requests: TerminalRequests,
+  seat: Seat,
+  { action, directory, thread }: SeatRun
+) {
+  const { refreshSeat } = get();
+  const terminalRepository = container.get('ITerminalRepository');
+  const code = await _runInTerminal(set, get, requests, () => terminalRepository.plan(seat, action, directory, thread));
+  if (code === undefined) return false;
+  await refreshSeat(seat);
+  return true;
+}
 
 function _appOf(desktopApps: Record<string, DesktopAppView[]>, seat: Seat) {
   return ownValue(desktopApps, seat.machineId)?.find((app) => app.provider === seat.provider);

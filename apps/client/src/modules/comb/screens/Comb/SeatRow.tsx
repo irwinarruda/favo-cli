@@ -1,10 +1,10 @@
 import { memo } from 'react';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
-import { appBadgeOf } from '@/modules/comb/screens/Comb/appMark';
 import { Spinner } from '@/shared/components/Spinner';
 import { useError } from '@/shared/error/useError';
 import { useApp } from '@/shared/stores/app';
 import { Hex } from '@/shared/theme/glyphs';
+import { appBadgeOf } from './appMark';
 
 const CommandWidth = 9;
 

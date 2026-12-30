@@ -6,10 +6,10 @@ import type {
 } from '@favo/domain/desktop/desktop-app';
 import { assertDomain, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { EntryKind } from '@favo/domain/sharing/shared-item';
-import { DesktopApps, type InstalledDesktopApp } from '@/modules/desktop/gateways/desktop-apps';
 import { waitUntil } from '@/modules/desktop/utils/wait-until';
 import type { FileSystem } from '@/modules/system/gateways/file-system';
 import type { ProcessRunner } from '@/modules/system/gateways/process-runner';
+import { DesktopApps, type InstalledDesktopApp } from './desktop-apps';
 
 const CloseTimeoutMs = 3000;
 const StopTimeoutMs = 5000;

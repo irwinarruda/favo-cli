@@ -3,7 +3,7 @@ import { installHooks } from '@favo/contracts/rpc/hooks/install-hooks';
 import { listHooks } from '@favo/contracts/rpc/hooks/list-hooks';
 import { listThreads } from '@favo/contracts/rpc/threads/list-threads';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
-import type { IThreadRepository } from '@/modules/threads/app/repositories/IThreadRepository';
+import type { IThreadRepository } from './IThreadRepository';
 
 export class ApiThreadRepository implements IThreadRepository {
   constructor(private readonly client: RpcClient) {}

@@ -4,7 +4,7 @@ import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
 import { ownValue } from '@favo/domain/shared/own-value';
 import { mockDb } from '@/__tests__/db';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
-import type { IDesktopRepository } from '@/modules/sessions/app/repositories/IDesktopRepository';
+import type { IDesktopRepository } from './IDesktopRepository';
 
 export class TestDesktopRepository implements IDesktopRepository {
   async getApps(machineId: string) {

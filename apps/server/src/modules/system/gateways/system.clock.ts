@@ -1,4 +1,4 @@
-import { Clock } from '@/modules/system/gateways/clock';
+import { Clock } from './clock';
 
 export class SystemClock extends Clock {
   now() {

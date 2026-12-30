@@ -1,7 +1,7 @@
 import { useKeyboard } from '@opentui/react';
-import { Dialog } from '@/shared/components/Dialog';
-import { KeyHint } from '@/shared/components/KeyHint';
 import { useApp } from '@/shared/stores/app';
+import { Dialog } from './Dialog';
+import { KeyHint } from './KeyHint';
 
 export type Confirmation = { title: string; message: string; onAccept(): void };
 

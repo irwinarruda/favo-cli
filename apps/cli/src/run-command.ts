@@ -34,11 +34,11 @@ import { DomainError } from '@favo/domain/shared/domain-error';
 import { TerminalAction, type TerminalPlan } from '@favo/domain/terminal/terminal-plan';
 import { ThemeSource } from '@favo/domain/themes/theme';
 import { shortThreadId, threadAgeOf } from '@favo/domain/threads/thread';
-import { HelpText } from '@/help-text';
-import type { Paint } from '@/paint';
-import { type Command, CommandKind } from '@/parse-command';
-import { runUpdate, updateMachines } from '@/run-update';
-import { runUsage } from '@/run-usage';
+import { HelpText } from './help-text';
+import type { Paint } from './paint';
+import { type Command, CommandKind } from './parse-command';
+import { runUpdate, updateMachines } from './run-update';
+import { runUsage } from './run-usage';
 
 const HookLabelWidth = 13;
 const ThreadAgeWidth = 9;

@@ -53,7 +53,8 @@ export const createThreadService: ServiceCreator<ThreadService> = (set, get) => 
         threadRepository.getThreads(selectedSeat, selectedDirectory),
         threadRepository.getHooks(machineId),
       ]);
-      if (get().selectedDirectory !== selectedDirectory) return;
+      const { selectedDirectory: currentDirectory } = get();
+      if (currentDirectory !== selectedDirectory) return;
       set((state) => ({
         seatThreads: { ...state.seatThreads, [key]: threads },
         machineHooks: { ...state.machineHooks, [machineId]: hooks },

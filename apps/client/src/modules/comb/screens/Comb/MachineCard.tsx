@@ -1,9 +1,9 @@
 import type { Machine } from '@/modules/comb/app/entities/Machine';
 import { MachinePresence } from '@/modules/comb/app/enums/MachinePresence';
-import { AccountCell } from '@/modules/comb/screens/Comb/AccountCell';
 import { Spinner } from '@/shared/components/Spinner';
 import { useApp } from '@/shared/stores/app';
 import { Hex } from '@/shared/theme/glyphs';
+import { AccountCell } from './AccountCell';
 
 export function MachineCard({ machine }: { machine: Machine }) {
   const colors = useApp((state) => state.colors);
@@ -48,5 +48,6 @@ function EmptyCard({ machine }: { machine: Machine }) {
 
   if (machine.presence === MachinePresence.installing) return <Spinner label="moving in…" />;
   if (machine.presence === MachinePresence.connecting) return <Spinner label="reaching out…" />;
+
   return <text fg={colors.muted}>{machine.presenceLabel}</text>;
 }

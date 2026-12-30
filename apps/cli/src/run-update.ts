@@ -14,8 +14,8 @@ import { LocalMachineId, type Machine, MachineState } from '@favo/domain/machine
 import { DomainError } from '@favo/domain/shared/domain-error';
 import { updateArgumentsFor } from '@favo/domain/terminal/terminal-plan';
 import { RunningReason, type UpdateOutcome, UpdateState } from '@favo/domain/updates/update-outcome';
-import type { Command } from '@/parse-command';
-import type { CommandContext } from '@/run-command';
+import type { Command } from './parse-command';
+import type { CommandContext } from './run-command';
 
 const UnknownVersion = 'an unknown version';
 const InterruptedCode = 130;

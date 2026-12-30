@@ -10,7 +10,7 @@ import type { IUsageRepository } from '@/modules/usage/app/repositories/IUsageRe
 import type { IClipboardGateway } from '@/shared/app/gateways/IClipboardGateway';
 import type { ITerminalGateway } from '@/shared/app/gateways/ITerminalGateway';
 
-export interface InjectableItems {
+export type InjectableItems = {
   IFleetRepository: IFleetRepository;
   IMachineRepository: IMachineRepository;
   ITerminalRepository: ITerminalRepository;
@@ -22,7 +22,7 @@ export interface InjectableItems {
   IDirectoryRepository: IDirectoryRepository;
   IClipboardGateway: IClipboardGateway;
   ITerminalGateway: ITerminalGateway;
-}
+};
 
 export function createContainer() {
   const items = new Map<keyof InjectableItems, unknown>();

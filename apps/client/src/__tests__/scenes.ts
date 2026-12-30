@@ -1,6 +1,6 @@
 import { ProviderId } from '@favo/domain/providers/provider';
 import { BuiltInThemes } from '@favo/domain/themes/built-in-themes';
-import { accountOf, mockDb, tokenRowOf } from '@/__tests__/db';
+import { accountOf, mockDb, tokenRowOf } from './db';
 
 const MacHome = '/Users/bee';
 const RemoteHome = '/home/bee';

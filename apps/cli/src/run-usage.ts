@@ -44,9 +44,9 @@ import {
   unpricedNoteOf,
 } from '@favo/domain/usage/token-view';
 import { filterSummaryOf, hiddenFor, type UsageFilter, UsagePage } from '@favo/domain/usage/usage-view';
-import type { Paint } from '@/paint';
-import type { Command } from '@/parse-command';
-import type { CommandContext } from '@/run-command';
+import type { Paint } from './paint';
+import type { Command } from './parse-command';
+import type { CommandContext } from './run-command';
 
 const LimitBarWidth = 20;
 const LimitLabelWidth = 16;

@@ -20,11 +20,11 @@ import {
 import { computeFrom } from '@/libs/zustand';
 import type { Account } from '@/modules/comb/app/entities/Account';
 import type { Machine } from '@/modules/comb/app/entities/Machine';
-import type { MachineLimits } from '@/modules/usage/app/services/LimitsService';
-import type { MachineTokens } from '@/modules/usage/app/services/TokensService';
 import { accountsKeyOf } from '@/modules/usage/parsers/accountsKey';
 import { container } from '@/shared/container';
 import type { ServiceCreator } from '@/shared/stores/app';
+import type { MachineLimits } from './LimitsService';
+import type { MachineTokens } from './TokensService';
 
 export type UsageService = {
   isUsageOpen: boolean;
@@ -93,10 +93,12 @@ export const createUsageService: ServiceCreator<UsageService> = (set, get) => ({
   async loadUsageView() {
     const usageRepository = container.get('IUsageRepository');
     const { page, period } = await usageRepository.readView();
-    if (get().isUsageViewLoaded || get().isUsageOpen) return;
+    const { isUsageViewLoaded, isUsageOpen } = get();
+    if (isUsageViewLoaded || isUsageOpen) return;
     set({ usagePage: page, usagePeriod: period, isUsageViewLoaded: true });
   },
   async openUsage() {
+    const { loadUsagePage } = get();
     set({
       isUsageOpen: true,
       isUsageViewLoaded: true,
@@ -104,7 +106,7 @@ export const createUsageService: ServiceCreator<UsageService> = (set, get) => ({
       usageFilter: NoUsageFilter,
       usageNow: Date.now(),
     });
-    await get().loadUsagePage();
+    await loadUsagePage();
   },
   closeUsage() {
     set({ isUsageOpen: false, isUsageFilterOpen: false });
@@ -140,7 +142,8 @@ export const createUsageService: ServiceCreator<UsageService> = (set, get) => ({
     set({ isUsageFilterOpen: true, usageFilterCursor: 0 });
   },
   moveUsageFilterCursor(step) {
-    const last = _filterRowsOf(get().usageFilterChoices).length - 1;
+    const { usageFilterChoices } = get();
+    const last = _filterRowsOf(usageFilterChoices).length - 1;
     set((state) => ({ usageFilterCursor: Math.max(0, Math.min(last, state.usageFilterCursor + step)) }));
   },
   toggleUsageFilterAt(index) {
@@ -163,7 +166,8 @@ export const createUsageService: ServiceCreator<UsageService> = (set, get) => ({
     set((state) => ({ usageFilter: toggledFilter(state.usageFilter, group, id) }));
   },
   keepOnlyUsageFilter(group, id) {
-    const ids = get().usageFilterChoices[group].map((choice) => choice.id);
+    const { usageFilterChoices } = get();
+    const ids = usageFilterChoices[group].map((choice) => choice.id);
     set((state) => ({ usageFilter: onlyFilter(state.usageFilter, group, id, ids) }));
   },
   clearUsageFilter() {

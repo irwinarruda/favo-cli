@@ -1,4 +1,4 @@
-import type { TokenSeat } from '#domain/usage/token-usage';
+import type { TokenSeat } from './token-usage';
 
 export type TokenLogFile = { path: string; realPath: string; createdAt?: number; stamp?: string };
 

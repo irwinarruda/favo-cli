@@ -1,5 +1,5 @@
 import { type Entry, EntryKind } from '@favo/domain/sharing/shared-item';
-import { FileSystem } from '@/modules/system/gateways/file-system';
+import { FileSystem } from './file-system';
 
 type Node = { kind: 'file'; text: string } | { kind: 'directory' } | { kind: 'link'; target: string };
 

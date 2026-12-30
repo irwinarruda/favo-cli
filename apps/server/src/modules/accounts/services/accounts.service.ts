@@ -12,12 +12,12 @@ import { ownValue } from '@favo/domain/shared/own-value';
 import { EntryKind } from '@favo/domain/sharing/shared-item';
 import type { AccountRepository } from '@/modules/accounts/repositories/account.repository';
 import type { ThreadRepository } from '@/modules/accounts/repositories/thread.repository';
-import type { SeatsService } from '@/modules/accounts/services/seats.service';
 import type { ProvidersService } from '@/modules/providers/services/providers.service';
 import type { Clock } from '@/modules/system/gateways/clock';
 import type { FileSystem } from '@/modules/system/gateways/file-system';
 import type { ConfigRepository } from '@/modules/system/repositories/config.repository';
 import type { FavoPaths } from '@/shared/config/favo-paths';
+import type { SeatsService } from './seats.service';
 
 export class AccountsService {
   constructor(

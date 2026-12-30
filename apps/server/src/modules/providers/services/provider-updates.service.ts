@@ -35,13 +35,13 @@ import {
 import { settledRecordOf, type UpdateOutcome, UpdateState } from '@favo/domain/updates/update-outcome';
 import type { ProviderRunRepository } from '@/modules/providers/repositories/provider-run.repository';
 import type { ProviderUpdateRepository } from '@/modules/providers/repositories/provider-update.repository';
-import type { ProvidersService } from '@/modules/providers/services/providers.service';
 import type { Clock } from '@/modules/system/gateways/clock';
 import type { FileSystem } from '@/modules/system/gateways/file-system';
 import type { ProcessRunner } from '@/modules/system/gateways/process-runner';
 import type { ShellEnvironment } from '@/modules/system/gateways/shell-environment';
 import type { ConfigRepository } from '@/modules/system/repositories/config.repository';
 import type { FavoPaths } from '@/shared/config/favo-paths';
+import type { ProvidersService } from './providers.service';
 
 const CheckTimeoutMs = 15_000;
 const ReplacedLabel = 'being replaced by its update';

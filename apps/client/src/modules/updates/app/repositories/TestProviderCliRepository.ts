@@ -2,7 +2,7 @@ import type { StartProviderUpdatesParams } from '@favo/contracts/rpc/updates/sta
 import { ownValue } from '@favo/domain/shared/own-value';
 import { UpdateState } from '@favo/domain/updates/update-outcome';
 import { mockDb } from '@/__tests__/db';
-import type { IProviderCliRepository } from '@/modules/updates/app/repositories/IProviderCliRepository';
+import type { IProviderCliRepository } from './IProviderCliRepository';
 
 export class TestProviderCliRepository implements IProviderCliRepository {
   async readMachine(machineId: string) {

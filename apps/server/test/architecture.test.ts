@@ -5,10 +5,18 @@ import path from 'node:path';
 const RepoRoot = path.resolve(import.meta.dir, '../../..');
 const Doubles = /^(?:scripted|memory|static|fixed|loopback)$/;
 
-function sourcesIn(directory: string) {
+function allSourcesIn(directory: string) {
   return readdirSync(path.join(RepoRoot, directory), { recursive: true, encoding: 'utf8' })
     .map((file) => `${directory}/${file.replaceAll('\\', '/')}`)
-    .filter((file) => /\.tsx?$/.test(file) && !/\/__tests__\/|\/libs\/zustand\/|\/node_modules\//.test(file));
+    .filter((file) => /\.tsx?$/.test(file) && !file.includes('/node_modules/'));
+}
+
+function sourcesIn(directory: string) {
+  return allSourcesIn(directory).filter((file) => !/\/__tests__\/|\/libs\/zustand\//.test(file));
+}
+
+function read(file: string) {
+  return readFileSync(path.join(RepoRoot, file), 'utf8');
 }
 
 const server = sourcesIn('apps/server/src');
@@ -24,9 +32,22 @@ describe('what Biome cannot see: comments, and one file beside another', () => {
       'apps/web/scripts',
     ];
     const commented = [...server, ...client, ...[...others, 'scripts'].flatMap(sourcesIn)].filter((file) =>
-      /^\s*(?:\/\/|\/\*)/m.test(readFileSync(path.join(RepoRoot, file), 'utf8'))
+      /^\s*(?:\/\/|\/\*)|[;,(){}\]]\s+\/\/\s|\{\s*\/\*/m.test(read(file))
     );
     expect(commented).toEqual([]);
+  });
+
+  it('has no rule or type check switched off for a line, in tests either', () => {
+    const suppressed = ['apps', 'packages', 'scripts']
+      .flatMap(allSourcesIn)
+      .filter((file) => /(?:biome-|@ts-)(?:ignore|expect-error|nocheck)/.test(read(file)));
+    expect(suppressed).toEqual([]);
+  });
+
+  it('declares every server port as an abstract class', () => {
+    const ports = server.filter((file) => /\/gateways\/[^/.]+\.ts$/.test(file));
+    expect(ports.length).toBeGreaterThan(0);
+    expect(ports.filter((file) => !/^export abstract class /m.test(read(file)))).toEqual([]);
   });
 
   it('gives every server gateway a real implementation and a test double beside it', () => {

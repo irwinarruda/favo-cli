@@ -7,11 +7,11 @@ import type { Account } from '@/modules/comb/app/entities/Account';
 import type { Machine } from '@/modules/comb/app/entities/Machine';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
 import { shortPath } from '@/modules/comb/parsers/shortPath';
-import { appColorOf, appMarkOf } from '@/modules/comb/screens/Comb/appMark';
 import { KeyHint } from '@/shared/components/KeyHint';
 import { useError } from '@/shared/error/useError';
 import { useApp } from '@/shared/stores/app';
 import { Hex } from '@/shared/theme/glyphs';
+import { appColorOf, appMarkOf } from './appMark';
 
 const ItemMarks: Record<SharedItemState, { mark: string; color: keyof ThemeColors }> = {
   linked: { mark: '✓', color: 'success' },
@@ -27,6 +27,7 @@ type SeatPanelProps = CellProps & { seat: Seat };
 
 function Heading({ children }: { children: string }) {
   const colors = useApp((state) => state.colors);
+
   return (
     <text fg={colors.muted} marginTop={1}>
       {children}
@@ -220,6 +221,7 @@ function AccountPanel({ account, isCompact, onRemoveAccount }: AccountPanelProps
 
 function MachinePanel({ machine }: { machine: Machine }) {
   const colors = useApp((state) => state.colors);
+
   return (
     <box flexDirection="column">
       <text>
@@ -261,6 +263,7 @@ function DetailBody({ isCompact, onRemoveAccount, onGoBackToThread }: CellProps)
     return <AccountPanel account={selectedAccount} isCompact={isCompact} onRemoveAccount={onRemoveAccount} />;
   }
   if (selectedMachine) return <MachinePanel machine={selectedMachine} />;
+
   return undefined;
 }
 

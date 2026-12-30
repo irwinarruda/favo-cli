@@ -3,7 +3,7 @@ import { getAppLogin } from '@favo/contracts/rpc/desktop/get-app-login';
 import { listDesktopApps } from '@favo/contracts/rpc/desktop/list-desktop-apps';
 import { openDesktopApp } from '@favo/contracts/rpc/desktop/open-desktop-app';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
-import type { IDesktopRepository } from '@/modules/sessions/app/repositories/IDesktopRepository';
+import type { IDesktopRepository } from './IDesktopRepository';
 
 export class ApiDesktopRepository implements IDesktopRepository {
   constructor(private readonly client: RpcClient) {}

@@ -1,7 +1,7 @@
 import { KeyCodes } from '@opentui/core/testing';
 import { testRender } from '@opentui/react/test-utils';
-import { getApp } from '@/__tests__/utils/getApp';
 import { App } from '@/App';
+import { getApp } from './getApp';
 
 const writeError = console.error;
 console.error = (...args: unknown[]) => {

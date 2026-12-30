@@ -22,8 +22,8 @@ import { NodeFileSystem } from '@/modules/system/gateways/node.file-system';
 import { SystemClock } from '@/modules/system/gateways/system.clock';
 import { DiskTokenLogs } from '@/modules/usage/gateways/disk.token-logs';
 import { LitellmPriceSource } from '@/modules/usage/gateways/litellm.price-source';
-import { createServer } from '@/server';
 import { favoPathsOf } from '@/shared/config/favo-paths';
+import { createServer } from './server';
 
 const FavoBinaryName = 'favo';
 

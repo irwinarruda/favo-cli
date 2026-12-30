@@ -4,10 +4,50 @@ or {
   `useApp()` as $call where {
     register_diagnostic(span=$call, message="Select one value, as in useApp((state) => state.colors). The whole store redraws the screen on every change.", severity="error")
   },
+  `useApp(($state) => $selected)` as $call where {
+    $selected <: or {
+      `$state`,
+      JsParenthesizedExpression(expression=JsObjectExpression()),
+      JsArrayExpression()
+    },
+    register_diagnostic(span=$call, message="Select one value for each useApp. A new object or the whole store redraws on every change.", severity="error")
+  },
   `useApp.getState()` as $call where {
     register_diagnostic(span=$call, message="A view reads the store with useApp(selector), so it redraws when the value changes.", severity="error")
   },
   `memo($component, $compare)` as $call where {
     register_diagnostic(span=$call, message="Give memo no comparison of its own. Change an entity through its with* methods, so a new one means a redraw.", severity="error")
+  },
+  JsFunctionDeclaration(id=$name) where {
+    $name <: r"handle[A-Z].*",
+    register_diagnostic(span=$name, message="Name a handler on{Name}{Event}, as in onSeatClick.", severity="error")
+  },
+  JsFunctionDeclaration(id=$name, body=$body) where {
+    $name <: r"[A-Z].*",
+    or {
+      and {
+        $body <: r"(?s).*[^\n{]\n  return .*",
+        register_diagnostic(span=$name, message="Leave a blank line before the return of a component.", severity="error")
+      },
+      and {
+        $body <: r"(?s).*\n  (?:async )?function .*\n  (?:const|let) .*",
+        register_diagnostic(span=$name, message="In a component, variables come before functions.", severity="error")
+      },
+      and {
+        $body <: r"(?s).*\n  useEffect\(.*\n  (?:const|let|function|async function) .*",
+        register_diagnostic(span=$name, message="In a component, effects come last, right before the return.", severity="error")
+      }
+    }
+  },
+  or {
+    JsxElement(),
+    JsxFragment()
+  } as $element where {
+    ! $element <: within or {
+      JsxElement(),
+      JsxFragment()
+    } as $parent where { ! $parent <: $element },
+    $element <: r"(?s).*\n[ \t]*\r?\n.*",
+    register_diagnostic(span=$element, message="Leave no empty line inside JSX.", severity="error")
   }
 }

@@ -1,6 +1,6 @@
 import { DomainError, DomainErrorCode } from '@favo/domain/shared/domain-error';
-import { ReleaseAssets } from '@/modules/machines/gateways/release-assets';
 import type { FileSystem } from '@/modules/system/gateways/file-system';
+import { ReleaseAssets } from './release-assets';
 
 const PublishedSha256 = 'a'.repeat(64);
 

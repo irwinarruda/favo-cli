@@ -1,13 +1,7 @@
 import { isPersonalAccount } from '#domain/accounts/account';
 import { Providers } from '#domain/providers/provider';
 import { parseJson } from '#domain/shared/parse-json';
-import {
-  addToTokenReading,
-  processedTokensOf,
-  type TokenReading,
-  timeOf,
-  tokenCountOf,
-} from '#domain/usage/token-usage';
+import { addToTokenReading, processedTokensOf, type TokenReading, timeOf, tokenCountOf } from './token-usage';
 
 export const AntigravityTokenFiles = {
   folder: 'brain',

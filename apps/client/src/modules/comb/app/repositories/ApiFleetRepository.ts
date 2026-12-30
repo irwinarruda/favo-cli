@@ -15,7 +15,7 @@ import type { ProviderId } from '@favo/domain/providers/provider';
 import { Account } from '@/modules/comb/app/entities/Account';
 import { Machine } from '@/modules/comb/app/entities/Machine';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
-import type { IFleetRepository } from '@/modules/comb/app/repositories/IFleetRepository';
+import type { IFleetRepository } from './IFleetRepository';
 
 export class ApiFleetRepository implements IFleetRepository {
   constructor(private readonly client: RpcClient) {}

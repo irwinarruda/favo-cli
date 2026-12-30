@@ -1,13 +1,13 @@
 import type { ScrollBoxRenderable } from '@opentui/core';
 import { useKeyboard } from '@opentui/react';
 import { useRef } from 'react';
-import { CliGroup } from '@/modules/updates/screens/ProviderClis/CliGroup';
 import { KeyHint } from '@/shared/components/KeyHint';
 import { Spinner } from '@/shared/components/Spinner';
 import { ToastLine } from '@/shared/components/ToastLine';
 import { useError } from '@/shared/error/useError';
 import { useApp } from '@/shared/stores/app';
 import { Hex } from '@/shared/theme/glyphs';
+import { CliGroup } from './CliGroup';
 
 const NameGap = 2;
 const MinimumNameWidth = 8;

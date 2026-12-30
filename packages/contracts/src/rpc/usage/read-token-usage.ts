@@ -1,7 +1,7 @@
 import { MachineTokenUsage } from '@favo/domain/usage/token-usage';
 import { z } from 'zod';
 import { defineMethod, MethodRouting } from '#contracts/rpc/method';
-import { readSessionTokens } from '#contracts/rpc/usage/read-session-tokens';
+import { readSessionTokens } from './read-session-tokens';
 
 const Params = z.strictObject({ isFresh: z.boolean() });
 

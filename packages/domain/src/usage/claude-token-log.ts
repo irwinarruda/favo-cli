@@ -1,5 +1,5 @@
 import { parseJson } from '#domain/shared/parse-json';
-import { addToTokenReading, type TokenReading, timeOf, tokenCountOf } from '#domain/usage/token-usage';
+import { addToTokenReading, type TokenReading, timeOf, tokenCountOf } from './token-usage';
 
 const SyntheticModel = '<synthetic>';
 const AdvisorMessage = 'advisor_message';

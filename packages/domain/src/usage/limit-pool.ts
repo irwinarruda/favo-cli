@@ -11,7 +11,7 @@ import {
   paceOfShares,
   resetMillisOf,
   type SeatLimits,
-} from '#domain/usage/seat-limits';
+} from './seat-limits';
 
 const ClaudeOverallWeekId = 'seven_day';
 const AntigravitySessionSuffix = '-5h';

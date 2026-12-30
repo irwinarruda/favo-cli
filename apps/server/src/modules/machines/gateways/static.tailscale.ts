@@ -1,4 +1,4 @@
-import { Tailscale, type TailscalePeer } from '@/modules/machines/gateways/tailscale';
+import { Tailscale, type TailscalePeer } from './tailscale';
 
 export class StaticTailscale extends Tailscale {
   constructor(private readonly staticPeers: TailscalePeer[] = []) {

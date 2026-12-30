@@ -3,9 +3,9 @@ import { compute } from '@/libs/zustand';
 import type { Account } from '@/modules/comb/app/entities/Account';
 import type { Machine } from '@/modules/comb/app/entities/Machine';
 import type { Seat } from '@/modules/comb/app/entities/Seat';
-import type { CombRow } from '@/modules/comb/app/services/FleetService';
 import { container } from '@/shared/container';
 import type { ServiceCreator } from '@/shared/stores/app';
+import type { CombRow } from './FleetService';
 
 const RowKeyMachine = /^(?:seat|account|machine):([^/]+)/;
 
@@ -83,7 +83,8 @@ export const createSelectionService: ServiceCreator<SelectionService> = (set, ge
     if (!selectedSeat) return;
     const fleetRepository = container.get('IFleetRepository');
     const inspection = await fleetRepository.inspectSeat(selectedSeat);
-    if (get().selectedSeat?.key === selectedSeat.key) set({ inspection });
+    const { selectedSeat: currentSeat } = get();
+    if (currentSeat?.key === selectedSeat.key) set({ inspection });
   },
 });
 

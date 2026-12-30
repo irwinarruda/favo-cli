@@ -1,6 +1,6 @@
 import type { ValueOf } from '#domain/shared/value-of';
-import type { LimitPoolMember, LimitPoolWindow } from '#domain/usage/limit-pool';
-import { LimitPaceArrows, paceTickOf, readingAgeOf, remainingPercentOf, resetLabelOf } from '#domain/usage/seat-limits';
+import type { LimitPoolMember, LimitPoolWindow } from './limit-pool';
+import { LimitPaceArrows, paceTickOf, readingAgeOf, remainingPercentOf, resetLabelOf } from './seat-limits';
 
 const MinimumTickWidth = 6;
 const PercentWidth = 4;

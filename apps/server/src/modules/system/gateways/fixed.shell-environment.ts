@@ -1,4 +1,4 @@
-import { InheritedShellEnvironment } from '@/modules/system/gateways/inherited.shell-environment';
+import { InheritedShellEnvironment } from './inherited.shell-environment';
 
 export class FixedShellEnvironment extends InheritedShellEnvironment {
   refreshes = 0;

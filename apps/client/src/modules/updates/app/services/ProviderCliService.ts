@@ -116,43 +116,49 @@ export const createProviderCliService: ServiceCreator<ProviderCliService> = (set
   },
   async readMachineClis(machine) {
     const machineId = machine.id;
-    const providerCliRepository = container.get('IProviderCliRepository');
-    const versions = ownValue(get().machineClis, machineId)?.versions ?? [];
-    function finish(result: Omit<MachineClis, 'isReading'>) {
-      set((state) => ({ machineClis: { ...state.machineClis, [machineId]: { ...result, isReading: false } } }));
-    }
+    const { machineClis } = get();
+    const versions = ownValue(machineClis, machineId)?.versions ?? [];
     set((state) => ({
       machineClis: { ...state.machineClis, [machineId]: { versions, isReading: true, isOutdated: false } },
     }));
-    try {
-      finish({ versions: await providerCliRepository.readMachine(machineId), isOutdated: false });
-    } catch (error) {
-      const problem = error instanceof Error ? error.message : String(error);
-      finish({ versions, isOutdated: isOlderFavoError(error), problem });
-    }
+    const clis = await _readClisOf(machineId, versions);
+    set((state) => ({ machineClis: { ...state.machineClis, [machineId]: clis } }));
   },
   async updateProviderClis({ targets, isRunningIncluded } = {}) {
-    if (get().isUpdatingProviderClis) return [];
+    const { isUpdatingProviderClis, showToast } = get();
+    if (isUpdatingProviderClis) return [];
     try {
       set({ isUpdatingProviderClis: true, isProviderClisOpen: true });
       const { hasMachinesBehind, updateAllMachines } = get();
       if (!targets && hasMachinesBehind) await updateAllMachines();
-      const runs = _runsOf(get().machines, targets);
+      const { machines } = get();
+      const runs = _runsOf(machines, targets);
       const started = await Promise.all(runs.map((run) => _start(run, isRunningIncluded)));
       const before = Object.fromEntries(started.flatMap((run) => Object.entries(run.before)));
       set((state) => ({ versionsBeforeUpdate: { ...state.versionsBeforeUpdate, ...before } }));
       const followed = started.filter(({ problem }) => problem === undefined);
       const lost = await Promise.all(followed.map(({ machine }) => _follow(get, machine)));
       const problems = [...started.map(({ problem }) => problem), ...lost].filter((problem) => problem !== undefined);
-      const rows = get().providerCliGroups.flatMap((group) => group.rows.filter(({ key }) => key in before));
+      const { providerCliGroups } = get();
+      const rows = providerCliGroups.flatMap((group) => group.rows.filter(({ key }) => key in before));
       const toast = _toastOf(problems, rows);
-      if (toast) get().showToast(toast.message, toast.kind);
+      if (toast) showToast(toast.message, toast.kind);
       return rows.filter((row) => isLeftWhileRunning(row.lastUpdate)).map(_targetOf);
     } finally {
       set({ isUpdatingProviderClis: false });
     }
   },
 });
+
+async function _readClisOf(machineId: string, held: ProviderVersionView[]): Promise<MachineClis> {
+  const providerCliRepository = container.get('IProviderCliRepository');
+  try {
+    return { versions: await providerCliRepository.readMachine(machineId), isReading: false, isOutdated: false };
+  } catch (error) {
+    const problem = error instanceof Error ? error.message : String(error);
+    return { versions: held, isReading: false, isOutdated: isOlderFavoError(error), problem };
+  }
+}
 
 function _isDue(machine: Machine, machineClis: Record<string, MachineClis>) {
   const clis = ownValue(machineClis, machine.id);
@@ -243,12 +249,14 @@ function _startProblemOf(machine: Machine, error: unknown) {
 }
 
 async function _follow(get: () => AppService, machine: Machine) {
-  await get().readMachineClis(machine);
+  const { readMachineClis } = get();
+  await readMachineClis(machine);
   for (let poll = 0; poll < UpdatePolls && _isUpdatingOn(get(), machine.id); poll++) {
     await _wait(UpdatePollMs);
-    await get().readMachineClis(machine);
+    await readMachineClis(machine);
   }
-  return ownValue(get().machineClis, machine.id)?.problem;
+  const { machineClis } = get();
+  return ownValue(machineClis, machine.id)?.problem;
 }
 
 function _isUpdatingOn({ machineClis }: AppService, machineId: string) {

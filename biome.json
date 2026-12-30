@@ -41,7 +41,37 @@
             ]
           }
         },
-        "noUnusedTemplateLiteral": "error"
+        "noUnusedTemplateLiteral": "error",
+        "useConsistentTypeDefinitions": {
+          "level": "error",
+          "options": {
+            "style": "type"
+          }
+        },
+        "useNamingConvention": {
+          "level": "error",
+          "options": {
+            "strictCase": false,
+            "conventions": [
+              {
+                "selector": {
+                  "kind": "typeLike"
+                },
+                "formats": ["PascalCase"]
+              },
+              {
+                "selector": {
+                  "kind": "const",
+                  "scope": "global"
+                },
+                "formats": ["PascalCase", "camelCase"]
+              },
+              {
+                "match": ".*"
+              }
+            ]
+          }
+        }
       },
       "a11y": "off",
       "correctness": {
@@ -89,7 +119,6 @@
   "overrides": [
     {
       "includes": ["packages/domain/src/**"],
-      "plugins": ["./scripts/lint/pure-domain.grit"],
       "linter": {
         "rules": {
           "style": {
@@ -102,19 +131,6 @@
                     "message": "packages/domain is pure: it imports only zod and its own files."
                   }
                 ]
-              }
-            },
-            "noRestrictedGlobals": {
-              "level": "error",
-              "options": {
-                "deniedGlobals": {
-                  "Bun": "packages/domain is pure: take what was observed as an argument.",
-                  "process": "packages/domain is pure: take what was observed as an argument.",
-                  "fetch": "packages/domain is pure: take what was observed as an argument.",
-                  "setTimeout": "packages/domain is pure: take what was observed as an argument.",
-                  "setInterval": "packages/domain is pure: take what was observed as an argument.",
-                  "performance": "packages/domain is pure: take what was observed as an argument."
-                }
               }
             }
           }
@@ -142,6 +158,31 @@
       }
     },
     {
+      "includes": ["packages/domain/src/**", "packages/contracts/src/**"],
+      "plugins": ["./scripts/lint/pure-rules.grit"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "Bun": "packages/domain and packages/contracts are pure: take what was observed as an argument.",
+                  "process": "packages/domain and packages/contracts are pure: take what was observed as an argument.",
+                  "fetch": "packages/domain and packages/contracts are pure: take what was observed as an argument.",
+                  "setTimeout": "packages/domain and packages/contracts are pure: take what was observed as an argument.",
+                  "setInterval": "packages/domain and packages/contracts are pure: take what was observed as an argument.",
+                  "performance": "packages/domain and packages/contracts are pure: take what was observed as an argument.",
+                  "console": "packages/domain and packages/contracts are pure: take what was observed as an argument.",
+                  "crypto": "packages/domain and packages/contracts are pure: take what was observed as an argument."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/server/src/**", "!apps/server/src/production.ts"],
       "linter": {
         "rules": {
@@ -154,6 +195,9 @@
     {
       "includes": [
         "apps/client/src/**/*.tsx",
+        "apps/client/src/**/screens/**",
+        "apps/client/src/**/components/**",
+        "apps/client/src/shared/error/**",
         "!apps/client/src/main.tsx",
         "!apps/client/src/dev.tsx",
         "!apps/client/src/__tests__/**"
@@ -163,6 +207,18 @@
     {
       "includes": ["apps/client/src/**", "!apps/client/src/__tests__/**"],
       "plugins": ["./scripts/lint/theme-colors.grit"]
+    },
+    {
+      "includes": [
+        "apps/client/src/**/app/services/**",
+        "apps/client/src/shared/stores/**",
+        "apps/server/src/modules/*/services/**"
+      ],
+      "plugins": ["./scripts/lint/method-syntax.grit"]
+    },
+    {
+      "includes": ["apps/client/src/**/app/services/**", "apps/client/src/shared/stores/**"],
+      "plugins": ["./scripts/lint/service-helpers.grit", "./scripts/lint/service-state.grit"]
     },
     {
       "includes": ["apps/client/src/libs/zustand/**"],
@@ -228,6 +284,47 @@
     },
     {
       "includes": [
+        "apps/client/src/**/app/entities/**",
+        "apps/client/src/**/app/enums/**",
+        "apps/client/src/**/app/repositories/**",
+        "apps/client/src/**/app/gateways/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "**/../**"],
+                    "message": "Use @/ inside an app, #<package>/ inside a package and @favo/<package>/ across packages."
+                  },
+                  {
+                    "group": ["@opentui/**", "react", "**/screens/**", "**/components/**"],
+                    "message": "app/ knows nothing about the view, so a web front end can reuse it."
+                  },
+                  {
+                    "group": [
+                      "zustand",
+                      "zustand/**",
+                      "@/libs/**",
+                      "@/shared/stores/**",
+                      "@/shared/container",
+                      "@/shared/container/**",
+                      "**/services/**"
+                    ],
+                    "message": "Entities, repositories and gateways sit below the services and know nothing of the store."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
         "apps/client/src/**/screens/**",
         "apps/client/src/**/components/**",
         "!apps/client/src/__tests__/**"
@@ -246,6 +343,10 @@
                   {
                     "group": ["**/repositories/**", "**/gateways/**", "@/shared/container", "@/shared/container/**"],
                     "message": "A view calls a service. The service calls the port."
+                  },
+                  {
+                    "group": ["@/modules/*/screens/*/**"],
+                    "message": "What sits beside a screen is private to it. Move what two screens share to components/."
                   }
                 ]
               }
@@ -294,8 +395,22 @@
         "./scripts/lint/closed-sets.grit",
         "./scripts/lint/never-blocks.grit",
         "./scripts/lint/seen-downloads.grit",
-        "./scripts/lint/import-types.grit"
+        "./scripts/lint/import-types.grit",
+        "./scripts/lint/functions.grit"
       ]
+    },
+    {
+      "includes": [
+        "packages/*/src/**",
+        "apps/*/src/**",
+        "!apps/client/src/__tests__/**",
+        "!apps/client/src/libs/zustand/**"
+      ],
+      "plugins": ["./scripts/lint/constant-names.grit"]
+    },
+    {
+      "includes": ["packages/*/src/**", "apps/*/src/**"],
+      "plugins": ["./scripts/lint/same-folder.grit"]
     },
     {
       "includes": ["packages/**/*.ts", "apps/server/src/**", "apps/cli/src/**", "scripts/**/*.ts"],
@@ -334,6 +449,39 @@
               "level": "error",
               "options": {
                 "filenameCases": ["PascalCase", "camelCase"],
+                "strictCase": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/client/src/**/app/**", "!apps/client/src/__tests__/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useFilenamingConvention": {
+              "level": "error",
+              "options": {
+                "filenameCases": ["PascalCase"],
+                "strictCase": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/client/src/**/app/services/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useFilenamingConvention": {
+              "level": "error",
+              "options": {
+                "match": "(.+Service)[.](ts)",
+                "filenameCases": ["PascalCase"],
                 "strictCase": false
               }
             }
@@ -527,6 +675,36 @@
                     "message": "Utils import nothing else of the server."
                   }
                 ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/server/src/modules/*/controllers/**",
+        "apps/server/src/modules/*/services/**",
+        "apps/server/src/modules/*/repositories/**"
+      ],
+      "plugins": ["./scripts/lint/pure-rules.grit"]
+    },
+    {
+      "includes": ["apps/server/src/modules/*/controllers/**", "apps/server/src/modules/*/services/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "Bun": "Only a gateway touches the system. Take its port.",
+                  "process": "Only a gateway touches the system. Take its port.",
+                  "fetch": "Only a gateway touches the system. Take its port.",
+                  "setTimeout": "Only a gateway touches the system. Take its port.",
+                  "setInterval": "Only a gateway touches the system. Take its port.",
+                  "performance": "Only a gateway touches the system. Take its port."
+                }
               }
             }
           }

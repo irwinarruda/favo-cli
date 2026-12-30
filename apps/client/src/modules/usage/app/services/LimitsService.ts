@@ -70,23 +70,25 @@ export const createLimitsService: ServiceCreator<LimitsService> = (set, get) => 
   },
   async readMachineLimits(machine) {
     const machineId = machine.id;
-    const usageRepository = container.get('IUsageRepository');
-    const seats = ownValue(get().machineLimits, machineId)?.seats ?? [];
+    const { machineLimits, tickUsage } = get();
+    const seats = ownValue(machineLimits, machineId)?.seats ?? [];
     const reading = { seats, readAt: Date.now(), isOutdated: false, problem: undefined };
-    function finish(result: Partial<MachineLimits>) {
-      const usageNow = Date.now();
-      const limits = { ...reading, ...result, isReading: false };
-      set((state) => ({ usageNow, machineLimits: { ...state.machineLimits, [machineId]: limits } }));
-    }
     set((state) => ({ machineLimits: { ...state.machineLimits, [machineId]: { ...reading, isReading: true } } }));
-    try {
-      finish({ seats: _withLastGood(seats, await usageRepository.readLimits(machineId)) });
-    } catch (error) {
-      const problem = error instanceof Error ? error.message : String(error);
-      finish({ seats: _withFailure(seats, problem), isOutdated: isOlderFavoError(error), problem });
-    }
+    const limits = { ...reading, ...(await _readLimitsOf(machineId, seats)), isReading: false };
+    tickUsage();
+    set((state) => ({ machineLimits: { ...state.machineLimits, [machineId]: limits } }));
   },
 });
+
+async function _readLimitsOf(machineId: string, held: SeatLimitsView[]) {
+  const usageRepository = container.get('IUsageRepository');
+  try {
+    return { seats: _withLastGood(held, await usageRepository.readLimits(machineId)) };
+  } catch (error) {
+    const problem = error instanceof Error ? error.message : String(error);
+    return { seats: _withFailure(held, problem), isOutdated: isOlderFavoError(error), problem };
+  }
+}
 
 function _isDue(machine: Machine, machineLimits: Record<string, MachineLimits>) {
   const limits = ownValue(machineLimits, machine.id);

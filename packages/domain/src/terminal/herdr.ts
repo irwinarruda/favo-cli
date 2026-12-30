@@ -1,6 +1,6 @@
 import { isPersonalAccount } from '#domain/accounts/account';
 import { type ProviderId, Providers } from '#domain/providers/provider';
-import type { TerminalStep } from '#domain/terminal/terminal-plan';
+import type { TerminalStep } from './terminal-plan';
 
 export const HerdrSource = 'favo';
 
